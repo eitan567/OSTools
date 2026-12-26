@@ -171,12 +171,13 @@ const StockImageProcessor=({user,setUser})=> {
       });
 
       const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || 'Upload failed');
       await fetchImages();
       setSnackbarMessage(`${result.file_names.length} images uploaded successfully`);
       setSnackbarOpen(true);
     } catch (error) {
       console.error('Error uploading files:', error);
-      setSnackbarMessage('Failed to upload images');
+      setSnackbarMessage(error.message || 'Failed to upload images');
       setSnackbarOpen(true);
     }
   }, [fetchImages]);

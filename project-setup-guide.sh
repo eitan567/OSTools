@@ -20,7 +20,6 @@ source venv/bin/activate
 echo "fastapi==0.100.0
 uvicorn==0.23.1
 python-multipart==0.0.6
-motor==3.2.0
 ollama==0.1.0
 Pillow==10.0.0
 python-dotenv==1.0.0

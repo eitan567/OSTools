@@ -9,8 +9,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
 from starlette.responses import JSONResponse
 from dependencies import oauth
-from motor.motor_asyncio import AsyncIOMotorClient
-from bson import ObjectId
+import sqlite3
+from pathlib import PureWindowsPath
 from pydantic import BaseModel
 from typing import List
 from stock_export import export_stock
@@ -87,19 +87,14 @@ CLIENTS = set()
 
 @app.on_event("startup")
 async def startup_db_client():
-    app.mongodb_client = AsyncIOMotorClient("mongodb://localhost:27017")
-    app.database = app.mongodb_client.stock_images
-    
+    await get_database().initialize()
+
     # Ensure directories exist
     for directory in [UPLOAD_DIR, ORIGINALS_DIR, RESIZED_DIR, THUMBNAIL_DIR]:
         os.makedirs(directory, exist_ok=True)
     
     # Mount the static files handler after ensuring the directories exist
     app.mount("/images", StaticFiles(directory=UPLOAD_DIR), name="images")
-
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    app.mongodb_client.close()
 
 class ProcessRequest(BaseModel):
     file_names: List[str]
@@ -161,53 +156,46 @@ async def upload_images(files: list[UploadFile] = File(...)):
     if len(files) > 1000:
         raise HTTPException(status_code=400, detail="Maximum 1000 images allowed")
     
-    # Clear the database and the upload directories
     db = get_database()
-    await db.images.delete_many({})
-    for directory in [ORIGINALS_DIR, RESIZED_DIR, THUMBNAIL_DIR]:
-        if os.path.exists(directory):
-            shutil.rmtree(directory)
-        os.makedirs(directory)
-    
-    file_names = []
-    for file in files:
-        original_path = os.path.join(ORIGINALS_DIR, file.filename)
-        resized_path = os.path.join(RESIZED_DIR, file.filename)
-        
-        # Save the original file
-        with open(original_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-        
-        # Extract original title
-        original_title = get_image_title(original_path)
-        cleaned_original_title = Util.clean_prompt(original_title)
-        
-        # Resize and save the image
-        with Image.open(original_path) as img:
-            # Resize the image
-            resized_img = resize_image(img)
-            
-            # Save the resized image without original metadata
-            resized_img.save(resized_path)
-            
-            # Create thumbnail
-            thumbnail = create_thumbnail(resized_img)
-        
-        file_names.append(file.filename)
-        # Add entry to database with initial status, thumbnail, and original title
-        await db.images.insert_one({
-            "filename": file.filename, 
-            "status": "not processed",
-            "thumbnail": thumbnail,
-            "original_title": cleaned_original_title
-        })
-    
-    return {"message": f"{len(files)} images uploaded successfully", "file_names": file_names}
+    names = [file.filename for file in files]
+    for name in names:
+        if (not name or PureWindowsPath(name).name != name or ":" in name
+                or name.rstrip(" .") != name or PureWindowsPath(name).is_reserved()):
+            raise HTTPException(400, "Invalid filename")
+    if len({os.path.normcase(n) for n in names}) != len(names):
+        raise HTTPException(409, "Duplicate filename in upload")
+
+    created = []
+    records = []
+    try:
+        for file in files:
+            name = file.filename
+            original = os.path.join(ORIGINALS_DIR, name)
+            resized = os.path.join(RESIZED_DIR, name)
+            with open(original, "xb") as buffer:
+                created.append(original)
+                shutil.copyfileobj(file.file, buffer)
+            title = Util.clean_prompt(get_image_title(original))
+            with Image.open(original) as img:
+                preview = resize_image(img)
+                with open(resized, "xb") as buffer:
+                    created.append(resized)
+                    preview.save(buffer, format=img.format)
+                records.append({"filename": name, "thumbnail": create_thumbnail(preview),
+                                "original_title": title})
+        await db.add(records)
+    except Exception as exc:
+        for path in reversed(created):
+            os.remove(path)
+        if isinstance(exc, (FileExistsError, sqlite3.IntegrityError)):
+            raise HTTPException(409, "Filename already exists. Rename the duplicate and retry.") from exc
+        raise
+    return {"message": f"{len(files)} images uploaded successfully", "file_names": names}
 
 @app.get("/thumbnail/{filename}")
 async def get_thumbnail(filename: str):
     db = get_database()
-    image = await db.images.find_one({"filename": filename})
+    image = await db.get(filename=filename)
     if image and "thumbnail" in image:
         return Response(content=base64.b64decode(image["thumbnail"]), media_type="image/png")
     raise HTTPException(status_code=404, detail="Thumbnail not found")
@@ -217,7 +205,7 @@ async def process_image_and_update(file_name, db, type):
         # Notify that processing has started
         await notify_clients({"filename": file_name, "status": "processing"})
 
-        image_data = await db.images.find_one({"filename": file_name})
+        image_data = await db.get(filename=file_name)
         file_path = os.path.join(RESIZED_DIR, file_name)
 
         result = await process_image(file_path, image_data, type)
@@ -234,10 +222,10 @@ async def process_image_and_update(file_name, db, type):
             update_data = {"title": title, "keywords": keywords, "category": category}
 
         # Update the database with the new data
-        await db.images.update_one({"filename": file_name}, {"$set": update_data})
+        await db.update(update_data, filename=file_name)
 
         # Fetch the updated image data
-        updated_image = await db.images.find_one({"filename": file_name})
+        updated_image = await db.get(filename=file_name)
 
         # Check if all fields are processed
         all_fields_present = all([
@@ -254,7 +242,7 @@ async def process_image_and_update(file_name, db, type):
         else:
             status = "not processed"
 
-        await db.images.update_one({"filename": file_name}, {"$set": {"status": status}})
+        await db.update({"status": status}, filename=file_name)
         updated_image['status'] = status
 
         # Notify clients with the updated data
@@ -266,10 +254,7 @@ async def process_image_and_update(file_name, db, type):
     except Exception as e:
         logger.exception(f"Error processing {file_name}: {str(e)}")
         error_message = str(e)
-        await db.images.update_one(
-            {"filename": file_name},
-            {"$set": {"status": "error", "error": error_message}}
-        )
+        await db.update({"status": "error", "error": error_message}, filename=file_name)
         await notify_clients({
             "filename": file_name,
             "status": "error",
@@ -282,10 +267,7 @@ async def process_images(request: ProcessRequest):
     for file_name in request.file_names:
         file_path = os.path.join(RESIZED_DIR, file_name)
         if not os.path.exists(file_path):
-            await db.images.update_one(
-                {"filename": file_name},
-                {"$set": {"status": "error", "error": "File not found"}}
-            )
+            await db.update({"status": "error", "error": "File not found"}, filename=file_name)
             await notify_clients({
                 "filename": file_name,
                 "status": "error",
@@ -308,16 +290,13 @@ async def process_single_image(filename: str):
         raise HTTPException(status_code=404, detail="File not found")
 
     # Update status to 'processing'
-    await db.images.update_one(
-        {"filename": filename},
-        {"$set": {"status": "processing"}}
-    )
+    await db.update({"status": "processing"}, filename=filename)
 
     await notify_clients({"filename": filename, "status": "processing"})
 
     try:
         # Get the original title from the database
-        image_data = await db.images.find_one({"filename": filename})
+        image_data = await db.get(filename=filename)
                
         # Process the image
         title, keywords, category = await process_image(file_path, image_data, "ALL")
@@ -340,10 +319,7 @@ async def process_single_image(filename: str):
         
         # Update status to 'error' in case of failure
         error_message = str(e)
-        await db.images.update_one(
-            {"filename": filename},
-            {"$set": {"status": "error", "error_message": error_message}}
-        )
+        await db.update({"status": "error", "error_message": error_message}, filename=filename)
         
         await notify_clients({
             "filename": filename,
@@ -356,15 +332,12 @@ async def process_single_image(filename: str):
 @app.get("/images")
 async def get_images():
     db = get_database()
-    images = await db.images.find().to_list(1000)
-    return [{"id": str(img["_id"]), **{k: v for k, v in img.items() if k != "_id" and k != "thumbnail"}} for img in images]
+    return [{"id": str(img["_id"]), **{k: v for k, v in img.items() if k != "_id"}}
+            async for img in db.images()]
 
 @app.get("/download-csv")
 async def download_csv():
-    cursor = get_database().images.find(
-        {"status": "processed"},
-        {"filename": 1, "title": 1, "keywords": 1, "category": 1, "releases": 1},
-    ).sort("_id", 1)
+    cursor = get_database().images(status="processed")
     try:
         data, mime, filename = await export_stock(cursor)
     except ValueError as error:
@@ -389,7 +362,7 @@ async def updateMetaData(request: ProcessRequest):
         
         await notify_clients({"filename": filename, "status": "processing"})
 
-        image_data = await db.images.find_one({"filename": filename, "status": "processed"})  
+        image_data = await db.get(filename=filename, status="processed")
 
         isUpscaled =  await isUpscaled()
         await updateSingleMetaData(filename,image_data,isUpscaled)    
@@ -429,10 +402,12 @@ class UpdateImageRequest(BaseModel):
 async def update_image(request: UpdateImageRequest):
     db = get_database()
     try:
-        image = await db.images.find_one({"_id": ObjectId(request.imageId)})
+        image = await db.get(image_id=request.imageId)
         if not image:
             raise HTTPException(status_code=404, detail="Image not found")
 
+        if request.field not in {"title", "keywords", "category", "releases"}:
+            raise HTTPException(400, "Unsupported field")
         update_data = {request.field: request.value}
         
         # Check if all fields are now processed
@@ -448,12 +423,9 @@ async def update_image(request: UpdateImageRequest):
             elif any([image.get('title'), image.get('keywords'), image.get('category')]):
                 update_data['status'] = 'partially processed'
 
-        result = await db.images.update_one(
-            {"_id": ObjectId(request.imageId)},
-            {"$set": update_data}
-        )
+        result = await db.update(update_data, image_id=request.imageId)
 
-        if result.modified_count == 0:
+        if not result:
             raise HTTPException(status_code=400, detail="Image update failed")
 
         # Notify clients about the update
@@ -464,6 +436,8 @@ async def update_image(request: UpdateImageRequest):
         })
 
         return {"message": "Image updated successfully"}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error updating image: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -511,35 +485,29 @@ async def regenerate_field(field: str, filename: str):
     try:
         # Get the original title from the database
         title, keywords, category = None, None, None
-        image_data = await db.images.find_one({"filename": filename})
+        image_data = await db.get(filename=filename)
         
         if field == "title":
             title = await process_image(file_path, image_data, type="TITLE")
-            await db.images.update_one(
-                {"filename": filename},
-                {"$set": {
+            await db.update({
                     "title": title,
                     "status": "processed"
-                }})
+                }, filename=filename)
         elif field == "keywords":
             keywords = await process_image(file_path, image_data, type="KEYWORDS")
-            await db.images.update_one(
-                {"filename": filename},
-                {"$set": {
+            await db.update({
                     "keywords": keywords,
                     "status": "processed"
-                }})
+                }, filename=filename)
         elif field == "category":
             category = await process_image(file_path, image_data, type="CATEGORY")
-            await db.images.update_one(
-                {"filename": filename},
-                {"$set": {
+            await db.update({
                     "category": category,
                     "status": "processed"
-                }})
+                }, filename=filename)
         
         # Get the updated image data
-        updated_image = await db.images.find_one({"filename": filename})
+        updated_image = await db.get(filename=filename)
         
         await notify_clients({
             "filename": filename,
@@ -615,7 +583,7 @@ async def upscale_by(request: UpscalingRequest):
 @app.post("/check-data-with-ai")
 async def check_data_with_ai():
     db = get_database()
-    images = await db.images.find({"status": "processed"}).to_list(1000)
+    images = [img async for img in db.images(status="processed")]
     
     for image in images:
         try:
@@ -643,10 +611,7 @@ async def check_data_with_ai():
                 if check_status not in ['good', 'average', 'bad']:
                     check_status = 'average'
                 
-                await db.images.update_one(
-                    {"_id": image["_id"]},
-                    {"$set": {"checkStatus": check_status,"checkReason":check_reason}}
-                )
+                await db.update({"checkStatus": check_status,"checkReason":check_reason}, image_id=image["_id"])
                 
                 await notify_clients({
                     "filename": image["filename"],
