@@ -13,8 +13,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
 from bson import ObjectId
 from pydantic import BaseModel
 from typing import List
-import csv
-from fastapi.responses import FileResponse, Response
+from stock_export import export_stock
 from starlette.middleware.sessions import SessionMiddleware
 from sse_starlette.sse import EventSourceResponse, ServerSentEvent
 from util import Util
@@ -362,23 +361,17 @@ async def get_images():
 
 @app.get("/download-csv")
 async def download_csv():
-    db = get_database()
-    images = await db.images.find({"status": "processed"}).to_list(1000)
-    
-    csv_file_path = os.path.join(UPLOAD_DIR, "output_data.csv")
-    with open(csv_file_path, 'w', newline='', encoding='utf-8') as csvfile:
-        fieldnames = ['Filename', 'Title', 'Keywords', 'Category']
-        writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
-        writer.writeheader()
-        for img in images:
-            writer.writerow({
-                'Filename': img['filename'],
-                'Title': img['title'],
-                'Keywords': img['keywords'],
-                'Category': img['category']
-            })
-    
-    return FileResponse(csv_file_path, filename="output_data.csv")
+    cursor = get_database().images.find(
+        {"status": "processed"},
+        {"filename": 1, "title": 1, "keywords": 1, "category": 1, "releases": 1},
+    ).sort("_id", 1)
+    try:
+        data, mime, filename = await export_stock(cursor)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return Response(content=data, media_type=mime, headers={
+        "Content-Disposition": f'attachment; filename="{filename}"'
+    })
 
 @app.post("/update-metadata")
 async def updateMetaData(request: ProcessRequest):    

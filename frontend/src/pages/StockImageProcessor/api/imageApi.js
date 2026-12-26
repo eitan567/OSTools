@@ -80,10 +80,11 @@ export const downloadCsv = async () => {
   const url = window.URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'output_data.csv';
+  a.download = blob.type === 'application/zip' ? 'output_data.zip' : 'output_data.csv';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
+  setTimeout(() => window.URL.revokeObjectURL(url), 60000);
 };
 
 export const regenerateField = async (field, filename) => {
