@@ -554,6 +554,7 @@
     </div>
   </dialog>
   <div hidden id="toast" role="status"></div>
+  <script src="vision.js"></script>
   <script>
     const $ = (s) => document.getElementById(s),
       paths = {
@@ -605,7 +606,6 @@
     ];
     let items = [],
       filter = "All",
-      db,
       timer;
     function toast(s) {
       $("toast").textContent = s;
@@ -744,8 +744,8 @@
         "Choose JPEG images once. The app checks size, identifies supported subjects and prepares a CSV. Held files are skipped automatically. No editing is required.\n\n" +
           (server
             ? "This copy uses the OSTools server."
-            : "In this version MobileNet runs on this device. It downloads model weights on first use. Only previews and results are saved in this browser. Clearing site data removes them.") +
-          "\n\nReady means metadata prepared, not approved by Adobe. No files are submitted. The first real batch replaces the examples.",
+            : "Object detection runs on this device. The first batch downloads a model (about 20 MB). Photos stay on your device. Save the CSV before closing this tab.") +
+          "\n\nReady means metadata prepared, not approved by Adobe. No files are submitted.",
       );
     function thumb(img, w = 540) {
       let c = document.createElement("canvas");
@@ -817,7 +817,7 @@
     $("reset").onclick = () =>
       popup(
         "Clear workspace?",
-        "Clears this view only. Server files and records are kept.",
+        server ? "Clears this view only. Server files and records are kept." : "Remove all results from this tab?",
         "Clear",
         clear,
       );
@@ -825,12 +825,13 @@
       if (!files.length || busy) return;
       if (items.some((a) => a.sample)) clear();
       busy = true;
+      if (!server) Vision.beginBatch();
       done = 0;
       total = files.length;
       filter = "All";
       $("find").value = "";
       let names = new Set(
-          items.filter((a) => !a.reason).map((a) => a.filename),
+          items.filter((a) => !a.reason).map((a) => a.filename.toLowerCase()),
         ),
         batch = files.map((f) => ({ filename: f.name, src: "empty.svg" }));
       items.unshift(...batch);
@@ -839,6 +840,10 @@
         let a = batch[idx],
           img;
         try {
+          if (file.size > 45000000) throw Error("Outside size limits");
+          const magic = new Uint8Array(await file.slice(0,3).arrayBuffer());
+          if (magic[0] !== 255 || magic[1] !== 216 || magic[2] !== 255)
+            throw Error("JPEG required");
           img = await createImageBitmap(file);
           const w = img.width,
             h = img.height;
@@ -851,31 +856,35 @@
             throw Error("JPEG required");
           if (file.name.length > 30 || /^[=+@-]|[\r\n]/.test(file.name))
             throw Error("Filename outside limits");
-          if (names.has(file.name)) throw Error("Duplicate filename");
+          if (names.has(file.name.toLowerCase())) throw Error("Duplicate filename");
           if (w * h < 4000000 || w * h > 100000000 || file.size > 45000000)
             throw Error("Outside size limits");
           a.step = "Identifying subject";
           if (idx < 5 || idx % 10 === 0) render();
-          let body = new FormData();
-          body.append("files", file);
-          let r = await fetch("/upload", { method: "POST", body });
-          if (!r.ok) throw Error("Upload rejected");
-          r = await fetch("/process", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ file_names: [file.name], type: "ALL" }),
-          });
-          if (!r.ok) throw Error("Processing failed");
-          let row = (await (await fetch("/images")).json()).find(
-            (x) => x.filename === file.name,
-          );
-          if (!row || row.status !== "processed")
-            throw Error("No model result");
-          Object.assign(a, {
-            title: row.title,
-            keywords: split(row.keywords).join(", "),
-            category: row.category,
-          });
+          if (!server) {
+            Object.assign(a, await Vision.analyze(c));
+          } else {
+            let body = new FormData();
+            body.append("files", file);
+            let r = await fetch("/upload", { method: "POST", body });
+            if (!r.ok) throw Error("Upload rejected");
+            r = await fetch("/process", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ file_names: [file.name], type: "ALL" }),
+            });
+            if (!r.ok) throw Error("Processing failed");
+            let row = (await (await fetch("/images")).json()).find(
+              (x) => x.filename === file.name,
+            );
+            if (!row || row.status !== "processed")
+              throw Error("No model result");
+            Object.assign(a, {
+              title: row.title,
+              keywords: split(row.keywords).join(", "),
+              category: row.category,
+            });
+          }
           if (
             !valid(a) ||
             a.title.length > 70 ||
@@ -883,10 +892,10 @@
             !categories[a.category]
           )
             throw Error("Metadata outside limits");
-          names.add(file.name);
+          names.add(file.name.toLowerCase());
         } catch (e) {
           a.reason =
-            e.message.length < 42 ? e.message : "Could not process image";
+            e?.message?.length < 42 ? e.message : "Could not process image";
         } finally {
           img?.close();
           delete a.step;
@@ -912,7 +921,7 @@
       e.target.value = "";
       processFiles(files);
     };
-    $("mode").textContent = "OSTools server";
+    $("mode").textContent = server ? "OSTools server" : "On-device AI";
     render();
   </script>
 </html>
