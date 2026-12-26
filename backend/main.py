@@ -51,6 +51,7 @@ logging.basicConfig(level=logging.INFO,
 logger = logging.getLogger(__name__)
  
 app = FastAPI()
+app.mount("/mobile", StaticFiles(directory=os.path.join(os.path.dirname(__file__), "mobile"), html=True), name="mobile")
 client = AsyncClient()
 
 # middleware

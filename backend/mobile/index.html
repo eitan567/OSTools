@@ -1,0 +1,918 @@
+<!doctype html>
+<html lang="en" data-api="local">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  /><title>OSTools · Stock workspace</title>
+  <style>
+    @media (max-width: 370px) {
+      body .pipeline {
+        font-size: 12px;
+        padding: 13px 10px;
+      }
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f6f7f5;
+      color: #172b2b;
+      font:
+        15px system-ui,
+        sans-serif;
+      --accent: #006958;
+      --line: #dce3df;
+      --muted: #5e6e6b;
+    }
+    button,
+    input,
+    textarea,
+    select {
+      font: inherit;
+      color: inherit;
+    }
+    button {
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      border: 0;
+      background: none;
+      min-height: 44px;
+      border-radius: 12px;
+      padding: 0 12px;
+      font-weight: 600;
+    }
+    button:disabled {
+      opacity: 0.48;
+      cursor: default;
+    }
+    button:active {
+      transform: scale(0.98);
+    }
+    button:hover {
+      background-color: #e0eae6;
+    }
+    .solid,
+    .solid:hover {
+      background: var(--accent);
+      color: white;
+    }
+    .solid:hover {
+      filter: brightness(1.1);
+    }
+    svg {
+      width: 20px;
+      height: 20px;
+      flex: none;
+    }
+    header,
+    footer {
+      background: white;
+      border-bottom: 1px solid var(--line);
+    }
+    header > div,
+    main,
+    footer > div {
+      width: min(1140px, 100%);
+      margin: auto;
+      padding: 0 clamp(14px, 4vw, 36px);
+    }
+    .row,
+    header > div,
+    footer > div {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    header > div {
+      height: 68px;
+    }
+    .brand {
+      font-size: 22px;
+      letter-spacing: -1px;
+      font-weight: 780;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .brand svg {
+      width: 32px;
+      height: 32px;
+    }
+    .push {
+      margin-left: auto;
+    }
+    .mode {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .mode i {
+      width: 7px;
+      height: 7px;
+      background: #0c9371;
+      border-radius: 50%;
+    }
+    main {
+      padding-top: 26px;
+      padding-bottom: 130px;
+    }
+    h1 {
+      font-size: clamp(27px, 4vw, 35px);
+      letter-spacing: -1.3px;
+      margin: 0;
+      line-height: 1.14;
+    }
+    p {
+      color: var(--muted);
+      margin: 6px 0 0;
+      line-height: 1.45;
+      font-size: 14px;
+    }
+    .tabs {
+      display: flex;
+      gap: 4px;
+      margin: 22px 0 16px;
+      align-items: center;
+    }
+    .tabs button {
+      padding: 0 11px;
+      font-size: 14px;
+      min-height: 40px;
+      gap: 6px;
+      color: #536662;
+    }
+    .tabs .active {
+      background: #dceee7;
+      color: #005345;
+    }
+    .tabs span {
+      font-size: 12px;
+    }
+    .tabs .search {
+      margin-left: auto;
+      padding: 0;
+      width: 42px;
+      background: white;
+      border: 1px solid var(--line);
+    }
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(220px, 46%), 1fr));
+      gap: 18px;
+    }
+    .tile {
+      background: white;
+      border-radius: 17px;
+      border: 1px solid var(--line);
+      position: relative;
+      min-width: 0;
+      overflow: hidden;
+      box-shadow: 0 2px 4px #233e3610;
+    }
+    .tile.chosen {
+      outline: 2px solid var(--accent);
+    }
+    .open {
+      padding: 0;
+      display: block;
+      text-align: left;
+      width: 100%;
+      font-weight: 400;
+    }
+    .open:hover {
+      background: #fafdfb;
+    }
+    .open img {
+      width: 100%;
+      aspect-ratio: 1.36;
+      display: block;
+      object-fit: cover;
+      background: #e6e9e6;
+    }
+    .details {
+      display: block;
+      padding: 12px;
+    }
+    .details b,
+    .details small {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .details b {
+      font-size: 15px;
+      letter-spacing: -0.3px;
+    }
+    .details small {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .pick {
+      position: absolute;
+      top: 0;
+      left: 0;
+      padding: 0;
+      width: 44px;
+    }
+    .pick:hover {
+      background: none;
+    }
+    .pick span {
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      background: #17292935;
+      border: 2px solid white;
+      box-shadow: 0 1px 4px #0003;
+      color: white;
+    }
+    .chosen .pick span {
+      background: var(--accent);
+    }
+    .pick svg {
+      width: 16px;
+    }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border-radius: 7px;
+      padding: 4px 7px;
+      font-size: 11px;
+      font-weight: 650;
+      background: #fff1d6;
+      color: #834900;
+      margin-top: 12px;
+    }
+    .ready {
+      background: #def4e9;
+      color: #04654c;
+    }
+    .status svg {
+      width: 13px;
+      height: 13px;
+    }
+    .note {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin: 18px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    .note button {
+      text-decoration: underline;
+      padding: 0 5px;
+      white-space: nowrap;
+      color: var(--accent);
+    }
+    footer {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      border-top: 1px solid var(--line);
+      padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+      z-index: 2;
+    }
+    footer button {
+      flex: none;
+    }
+    footer .solid {
+      padding: 0 19px;
+    }
+    .tools {
+      border: 1px solid var(--line);
+      background: white;
+    }
+    dialog {
+      border: none;
+      border-radius: 22px;
+      padding: 22px;
+      width: min(94%, 500px);
+      color: inherit;
+      max-height: 92dvh;
+    }
+    dialog::backdrop {
+      background: #0c22268a;
+    }
+    dialog h2 {
+      font-size: 21px;
+      letter-spacing: -0.6px;
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    dialog img {
+      width: 100%;
+      max-height: 25dvh;
+      object-fit: contain;
+      background: #eff2ef;
+      border-radius: 12px;
+      margin-top: 12px;
+    }
+    label {
+      font-size: 13px;
+      display: block;
+      font-weight: 600;
+      margin: 14px 0 6px;
+    }
+    input,
+    textarea,
+    select {
+      border: 1px solid #ccd7d2;
+      border-radius: 10px;
+      width: 100%;
+      padding: 11px;
+      background: white;
+      font-size: 16px;
+      min-width: 0;
+    }
+    textarea {
+      resize: vertical;
+      min-height: 85px;
+    }
+    #find {
+      margin-bottom: 15px;
+    }
+    .error {
+      color: #9d401d;
+    }
+    .bottom {
+      margin-top: 18px;
+      position: sticky;
+      bottom: -22px;
+      background: white;
+      padding: 10px 0;
+    }
+    #toast {
+      position: fixed;
+      bottom: 93px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #162d29;
+      color: white;
+      border-radius: 14px;
+      max-width: 92vw;
+      width: max-content;
+      padding: 14px 18px;
+      z-index: 4;
+    }
+    #empty {
+      text-align: center;
+      padding: 60px 0;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 590px) {
+      .gallery {
+        gap: 12px;
+        grid-template-columns: 1fr 1fr;
+      }
+      .details {
+        padding: 10px;
+      }
+      .details b {
+        font-size: 14px;
+      }
+      .tabs button {
+        padding: 0 9px;
+      }
+      .open img {
+        aspect-ratio: 1.15;
+      }
+      .row > .solid {
+        font-size: 14px;
+      }
+      footer .solid {
+        padding: 0 13px;
+      }
+      .wide {
+        display: none;
+      }
+      dialog {
+        margin: auto auto 0;
+        width: 100%;
+        border-radius: 20px 20px 0 0;
+        padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+      }
+      .bottom {
+        bottom: -18px;
+      }
+      .tile {
+        border-radius: 14px;
+      }
+      .mode {
+        font-size: 11px;
+      }
+      .tabs {
+        gap: 2px;
+      }
+      .tabs button {
+        min-height: 44px;
+      }
+    }
+    @media (max-width: 365px) {
+      .tabs button {
+        padding: 0 6px;
+        font-size: 13px;
+      }
+      .tabs .search {
+        width: 35px;
+      }
+      footer button {
+        font-size: 13px;
+        padding: 0 6px;
+      }
+      .details b {
+        font-size: 13px;
+      }
+      .brand {
+        font-size: 20px;
+      }
+    }
+    .pipeline {
+      margin-top: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #133e39;
+      color: white;
+      padding: 16px;
+      border-radius: 14px;
+      font-size: 14px;
+      font-weight: 600;
+      gap: 6px;
+    }
+    .pipeline small {
+      font-weight: 500;
+      color: #baedd6;
+    }
+    .pipeline.busy {
+      background: #006958;
+    }
+    .tabs {
+      margin: 13px 0;
+    }
+    .pipeline span {
+      letter-spacing: -0.25px;
+    }
+    #message {
+      overflow-wrap: anywhere;
+    }
+    #message img {
+      display: block;
+      margin: 0 0 12px;
+    }
+  </style>
+  <header>
+    <div>
+      <div class="brand">
+        <svg viewBox="0 0 32 32">
+          <rect width="32" height="32" rx="10" fill="#006958" />
+          <path d="M5 23L13 11 18 18 22 14 28 23Z" fill="#b5eac7" />
+          <circle cx="21" cy="9" r="3" fill="#fff" /></svg
+        >OSTools
+      </div>
+      <span class="mode push"><i></i><span id="mode">On this device</span></span
+      ><button
+        id="help"
+        data-i="info"
+        aria-label="About this workspace"
+      ></button>
+    </div>
+  </header>
+  <main>
+    <div class="row">
+      <div>
+        <h1>Stock studio</h1>
+        <p id="count"></p>
+      </div>
+      <button class="push solid" id="add" data-i="plus">Add images</button>
+    </div>
+    <input
+      type="file"
+      hidden
+      id="files"
+      accept="image/jpeg,.jpg,.jpeg"
+      multiple
+    />
+    <div class="pipeline">
+      <span id="progress">Automatic processing</span
+      ><small>Scan → Tag → CSV</small>
+    </div>
+    <div class="tabs">
+      <button data-filter="All">All</button
+      ><button data-filter="Ready">Ready</button
+      ><button data-filter="Held">Drafts</button
+      ><button
+        class="search"
+        id="search"
+        aria-label="Search library"
+        data-i="search"
+      ></button>
+    </div>
+    <input
+      hidden
+      type="search"
+      id="find"
+      placeholder="Search titles, filenames or keywords"
+      aria-label="Search images"
+    />
+    <div id="grid" class="gallery"></div>
+    <div id="empty" hidden></div>
+    <div class="note" id="note">
+      <span>Sample artwork · Automatic processing preview.</span
+      ><button class="push" id="clear">Clear samples</button>
+    </div>
+  </main>
+  <footer>
+    <div>
+      <button id="reset" data-i="trash">Clear</button
+      ><button class="push solid" id="export" data-i="download">
+        Export CSV
+      </button>
+    </div>
+  </footer>
+  <dialog id="popup">
+    <h2 id="heading"></h2>
+    <p id="message" style="white-space: pre-line"></p>
+    <div class="row bottom">
+      <button data-close>Close</button
+      ><button id="accept" class="push solid"></button>
+    </div>
+  </dialog>
+  <div hidden id="toast" role="status"></div>
+  <script>
+    const $ = (s) => document.getElementById(s),
+      paths = {
+        info: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v5m0-9v.5",
+        plus: "M5 12h14M12 5v14",
+        search: "M17 10A7 7 0 1 1 3 10a7 7 0 1 1 14 0M15 15l6 6",
+        select:
+          "M9 3H5a2 2 0 0 0-2 2v4m0 6v4a2 2 0 0 0 2 2h4m6 0h4a2 2 0 0 0 2-2v-4m0-6V5a2 2 0 0 0-2-2h-4M7 12l3 3 7-7",
+        download: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
+        x: "M6 6l12 12M6 18 18 6",
+        check: "M4 12l5 5 11-11",
+        trash: "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15",
+        pen: "M4 20l4-1 12-12-3-3L5 16zM14 7l3 3",
+      };
+    const icon = (k) =>
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
+      paths[k] +
+      '"/></svg>';
+    document
+      .querySelectorAll("[data-i]")
+      .forEach((b) => b.insertAdjacentHTML("afterbegin", icon(b.dataset.i)));
+    document
+      .querySelectorAll("[data-close]")
+      .forEach((b) => (b.onclick = () => b.closest("dialog").close()));
+    const server = document.documentElement.dataset.api === "local";
+    const categories = [
+      "Choose category",
+      "Animals",
+      "Buildings and Architecture",
+      "Business",
+      "Drinks",
+      "The Environment",
+      "States of Mind",
+      "Food",
+      "Graphic Resources",
+      "Hobbies and Leisure",
+      "Industry",
+      "Landscapes",
+      "Lifestyle",
+      "People",
+      "Plants and Flowers",
+      "Culture and Religion",
+      "Science",
+      "Social Issues",
+      "Sports",
+      "Technology",
+      "Transport",
+      "Travel",
+    ];
+    let items = [],
+      filter = "All",
+      db,
+      timer;
+    function toast(s) {
+      $("toast").textContent = s;
+      $("toast").hidden = false;
+      clearTimeout(timer);
+      timer = setTimeout(() => ($("toast").hidden = true), 3800);
+    }
+    function popup(title, msg, label, fn) {
+      $("heading").textContent = title;
+      $("message").textContent = msg;
+      $("accept").hidden = !label;
+      $("accept").textContent = label || "";
+      $("accept").onclick = async () => {
+        $("popup").close();
+        try {
+          await fn();
+        } catch (e) {
+          toast(e.message);
+        }
+      };
+      $("popup").showModal();
+    }
+    const split = (s) =>
+      String(s || "")
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean);
+    const status = (a) =>
+      a.reason
+        ? "Held"
+        : a.title && a.category && split(a.keywords).length >= 5
+          ? "Ready"
+          : "Processing";
+    const valid = (a) => status(a) === "Ready";
+    const shown = () =>
+      items.filter(
+        (a) =>
+          (filter === "All" || status(a) === filter) &&
+          [a.filename, a.title, a.keywords]
+            .join(" ")
+            .toLowerCase()
+            .includes($("find").value.trim().toLowerCase()),
+      );
+    function render() {
+      let rows = shown(),
+        ready = items.filter(valid).length;
+      $("count").textContent = items.length + " images · " + ready + " ready";
+      document.querySelectorAll("[data-filter]").forEach((b) => {
+        let k = b.dataset.filter;
+        b.classList.toggle("active", filter === k);
+        b.setAttribute("aria-pressed", filter === k);
+        b.innerHTML =
+          k +
+          " <span>" +
+          (k === "All"
+            ? items.length
+            : items.filter((a) => status(a) === k).length) +
+          "</span>";
+        b.onclick = () => {
+          filter = k;
+          render();
+        };
+      });
+      $("grid").replaceChildren();
+      $("empty").hidden = !!rows.length;
+      $("empty").textContent = items.length
+        ? "No matching images."
+        : "Add JPEG images to automatically prepare your stock metadata.";
+      $("note").hidden = !items.some((a) => a.sample);
+      for (const a of rows) {
+        let tile = document.createElement("article");
+        tile.className = "tile";
+        tile.innerHTML =
+          '<button class="open"><img alt="" loading="lazy"><span class="details"><b></b><small></small><span class="status"></span></span></button>';
+        const el = (s) => tile.querySelector(s);
+        el("img").src = a.src;
+        el("b").textContent = a.title || a.filename;
+        el("small").textContent =
+          a.reason ||
+          (valid(a)
+            ? categories[a.category] +
+              " · " +
+              split(a.keywords).length +
+              " tags"
+            : a.step || "In queue");
+        el(".status").innerHTML = icon(valid(a) ? "check" : "info") + status(a);
+        el(".status").classList.toggle("ready", valid(a));
+        el(".open").onclick = () => {
+          popup(
+            a.title || a.filename,
+            [
+              a.filename,
+              a.size,
+              a.reason || a.step,
+              valid(a) ? categories[a.category] + " • " + a.keywords : "",
+              a.sample ? "Illustrative sample · preset metadata" : "",
+            ]
+              .filter(Boolean)
+              .join("\n\n"),
+          );
+          let im = new Image();
+          im.src = a.src;
+          im.alt = "";
+          $("message").prepend(im);
+        };
+        $("grid").append(tile);
+      }
+      $("reset").disabled = busy || !items.length;
+      $("add").disabled = busy;
+      $("export").disabled = busy || !ready;
+      $("export").innerHTML =
+        icon("download") + "Save CSV" + (ready ? " (" + ready + ")" : "");
+      $("progress").textContent = busy
+        ? "Processing " + done + " of " + total
+        : items.some((a) => a.sample)
+          ? "Sample batch"
+          : ready
+            ? "CSV prepared automatically"
+            : "Automatic processing";
+      $("progress").parentNode.classList.toggle("busy", busy);
+    }
+    let busy = false,
+      done = 0,
+      total = 0,
+      parts = [];
+    $("search").onclick = () => {
+      $("find").hidden = !$("find").hidden;
+      $("find").value = "";
+      if (!$("find").hidden) $("find").focus();
+      render();
+    };
+    $("find").oninput = render;
+    $("help").onclick = () =>
+      popup(
+        "Automatic workflow",
+        "Choose JPEG images once. The app checks size, identifies supported subjects and prepares a CSV. Held files are skipped automatically. No editing is required.\n\n" +
+          (server
+            ? "This copy uses the OSTools server."
+            : "In this version MobileNet runs on this device. It downloads model weights on first use. Only previews and results are saved in this browser. Clearing site data removes them.") +
+          "\n\nReady means metadata prepared, not approved by Adobe. No files are submitted. The first real batch replaces the examples.",
+      );
+    function thumb(img, w = 540) {
+      let c = document.createElement("canvas");
+      let scale = Math.min(1, w / Math.max(img.width, img.height));
+      c.width = Math.max(1, Math.round(img.width * scale));
+      c.height = Math.max(1, Math.round(img.height * scale));
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      return c;
+    }
+    function prepare() {
+      parts = [];
+      let head = "Filename,Title,Keywords,Category,Releases\r\n",
+        body = head,
+        n = 0,
+        len = head.length;
+      for (const a of items.filter(valid)) {
+        let line =
+            [a.filename, a.title, a.keywords, a.category, a.releases || ""]
+              .map((x) => '"' + String(x).replaceAll('"', '""') + '"')
+              .join(",") + "\r\n",
+          size = new Blob([line]).size;
+        if (n >= 4999 || len + size > 1000000) {
+          parts.push(body);
+          body = head;
+          n = 0;
+          len = head.length;
+        }
+        body += line;
+        n++;
+        len += size;
+      }
+      if (n) parts.push(body);
+    }
+    function save(i) {
+      let a = document.createElement("a");
+      a.href = URL.createObjectURL(
+        new Blob([parts[i]], { type: "text/csv;charset=utf-8" }),
+      );
+      a.download =
+        (items.some((x) => x.sample) ? "Sample-" : "") +
+        "OSTools-" +
+        (i + 1) +
+        ".csv";
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    }
+    $("export").onclick = () => {
+      if (parts.length === 1) return save(0);
+      popup("CSV files", "Split automatically for Adobe Stock.");
+      parts.forEach((_, i) => {
+        let b = document.createElement("button");
+        b.textContent = "Save CSV " + (i + 1);
+        b.onclick = () => save(i);
+        $("message").append(b);
+      });
+    };
+    $("add").onclick = () => $("files").click();
+    function clear() {
+      items = [];
+      filter = "All";
+      $("find").value = "";
+
+      prepare();
+      render();
+    }
+    $("clear").onclick = clear;
+    $("reset").onclick = () =>
+      popup(
+        "Clear workspace?",
+        "Clears this view only. Server files and records are kept.",
+        "Clear",
+        clear,
+      );
+    async function processFiles(files) {
+      if (!files.length || busy) return;
+      if (items.some((a) => a.sample)) clear();
+      busy = true;
+      done = 0;
+      total = files.length;
+      filter = "All";
+      $("find").value = "";
+      let names = new Set(
+          items.filter((a) => !a.reason).map((a) => a.filename),
+        ),
+        batch = files.map((f) => ({ filename: f.name, src: "empty.svg" }));
+      items.unshift(...batch);
+      render();
+      for (let [idx, file] of files.entries()) {
+        let a = batch[idx],
+          img;
+        try {
+          img = await createImageBitmap(file);
+          const w = img.width,
+            h = img.height;
+          a.size = w + " × " + h;
+          const c = thumb(img);
+          a.src = c.toDataURL("image/jpeg", 0.83);
+          img.close();
+          img = null;
+          if (!/\.jpe?g$/i.test(file.name) || file.type !== "image/jpeg")
+            throw Error("JPEG required");
+          if (file.name.length > 30 || /^[=+@-]|[\r\n]/.test(file.name))
+            throw Error("Filename outside limits");
+          if (names.has(file.name)) throw Error("Duplicate filename");
+          if (w * h < 4000000 || w * h > 100000000 || file.size > 45000000)
+            throw Error("Outside size limits");
+          a.step = "Identifying subject";
+          if (idx < 5 || idx % 10 === 0) render();
+          let body = new FormData();
+          body.append("files", file);
+          let r = await fetch("/upload", { method: "POST", body });
+          if (!r.ok) throw Error("Upload rejected");
+          r = await fetch("/process", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ file_names: [file.name], type: "ALL" }),
+          });
+          if (!r.ok) throw Error("Processing failed");
+          let row = (await (await fetch("/images")).json()).find(
+            (x) => x.filename === file.name,
+          );
+          if (!row || row.status !== "processed")
+            throw Error("No model result");
+          Object.assign(a, {
+            title: row.title,
+            keywords: split(row.keywords).join(", "),
+            category: row.category,
+          });
+          if (
+            !valid(a) ||
+            a.title.length > 70 ||
+            split(a.keywords).length > 50 ||
+            !categories[a.category]
+          )
+            throw Error("Metadata outside limits");
+          names.add(file.name);
+        } catch (e) {
+          a.reason =
+            e.message.length < 42 ? e.message : "Could not process image";
+        } finally {
+          img?.close();
+          delete a.step;
+          done++;
+          if (done < 6 || done % 10 === 0) render();
+        }
+      }
+
+      busy = false;
+
+      prepare();
+      render();
+      toast(
+        "Finished · " +
+          batch.filter(valid).length +
+          " ready · " +
+          batch.filter((x) => x.reason).length +
+          " held",
+      );
+    }
+    $("files").onchange = (e) => {
+      let files = Array.from(e.target.files);
+      e.target.value = "";
+      processFiles(files);
+    };
+    $("mode").textContent = "OSTools server";
+    render();
+  </script>
+</html>
