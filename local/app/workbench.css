@@ -152,3 +152,22 @@ main.entry form p,main.entry form small,main.entry form label{color:#bac5d4}
 .shell dialog :is(.tagList,.tagPreview) button{background:transparent}
 @media(max-width:1100px){.desk .crumb{font-size:0}.desk .crumb button{font-size:12px}.desk .work .bar button{font-size:11px}.desk .work .bar{max-height:110px}}
 @media(max-width:760px){.desk .titlebar .tool[title*="output"]{margin-left:auto}.desk .work .bar{max-height:98px}.desk .work .bar nav{width:100%}.desk .work .bar nav button{flex:1}}
+
+.aboutBadge,.entry form button.aboutBadge,.desk .titlebar button.aboutBadge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--edge);border-radius:6px;padding:5px 9px;font-size:12px;font-weight:400;line-height:16px;background:var(--soft);color:var(--accent);white-space:nowrap}
+.entry form button.aboutBadge{align-self:center;margin:14px auto 0}
+.aboutLayer dialog{width:min(400px,94vw)}
+.aboutBody .appSignature{display:flex;align-items:center;gap:12px;color:var(--accent);padding-top:6px}
+.appSignature strong{font-size:20px;letter-spacing:-.5px}
+.appSignature small{margin:0}
+.aboutBody dl{margin:0}
+.aboutBody dl div{border-top:1px solid var(--edge);display:flex;justify-content:space-between;padding:10px 0;gap:12px}
+.aboutBody dt{color:var(--muted)}
+.aboutBody dd{margin:0;font-weight:600;text-align:right}
+
+.desk .titlebar>strong{margin-right:5px}
+.desk .titlebar .aboutBadge strong{font:600 12px 'Segoe UI';letter-spacing:0;margin:0}
+.desk .titlebar button.aboutBadge:hover,.entry form button.aboutBadge:hover{background:#304f72;color:#fff}
+.aboutLayer.shell{--accent:#80baff;--muted:#adb9c9;--edge:#394353}
+@media(max-width:1100px){.desk .titlebar>button:not(.tool):not(.aboutBadge){display:none}}
+@media(max-width:760px){.desk .titlebar label{width:calc(100vw - 290px);left:auto;right:54px;transform:none}}
+@media(max-width:530px){.desk .titlebar>strong svg,.desk .titlebar button.aboutBadge svg{display:none}.desk .titlebar label{width:calc(100vw - 226px);right:42px}.desk .titlebar button.aboutBadge{padding:4px;gap:4px}}

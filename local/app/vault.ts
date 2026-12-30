@@ -28,15 +28,16 @@ export function preferences(db:DatabaseSync){
  return open(record(db)!.payload,session!.key)
 }
 export function account(req:Request,db:DatabaseSync){
+ const edition=process.env.OST_DESKTOP==='tauri'?'Tauri':process.env.OST_DESKTOP==='electron'?'Electron':'Web'
  const exists=!!record(db)
- if(!authorized(req))return Response.json({exists,active:false},{headers:{'Cache-Control':'no-store'}})
+ if(!authorized(req))return Response.json({edition,exists,active:false},{headers:{'Cache-Control':'no-store'}})
  const values=preferences(db)
  const settings=Object.fromEntries(publicKeys.map(k=>[k,values[k]??process.env[k]??'']))
  if(process.env.OST_GOOGLE_LOGIN==='1'&&(!settings.provider||settings.provider==='Vertex')){
   if(!settings.model)settings.model='gemini-3.8-flash'
   if(!values.VERTEX_ACCESS_TOKEN&&!values.VERTEX_SERVICE_JSON&&!process.env.VERTEX_ACCESS_TOKEN)settings.vertexAuth='Google account'
  }
- return Response.json({active:true,exists,settings,configured:credentials.filter(k=>values[k]||process.env[k])},{headers:{'Cache-Control':'no-store'}})
+ return Response.json({edition,active:true,exists,settings,configured:credentials.filter(k=>values[k]||process.env[k])},{headers:{'Cache-Control':'no-store'}})
 }
 export async function manage(req:Request,db:DatabaseSync){
  if(Number(req.headers.get('content-length'))>64000)return error('Request too large')
