@@ -13,6 +13,9 @@ html body .desk .titlebar>strong,html body #startup .st-head *,#ost-login-title 
 html body .desk .titlebar>label{
  position:absolute;left:50%;right:auto;transform:translateX(-50%);width:min(35vw,530px)
 }
+/* Shift Segoe UI's visible text up within the search box, keeping the clear glyph centered. */
+html body .desk .titlebar input[type=search]{padding-block:0 3px}
+html body .desk .titlebar input[type=search]::-webkit-search-cancel-button{transform:translateY(1.5px)}
 html body .desk .titlebar label+.tool{margin-left:auto}
 html body .desk .titlebar .tool{padding:4px 5px}
 html body .desk .titlebar .tool[aria-pressed=true]{color:#dce6f4;background:none}
