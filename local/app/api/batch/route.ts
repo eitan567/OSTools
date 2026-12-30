@@ -307,11 +307,15 @@ export async function POST(req:Request){
     if(action==='cloud'||action==='suggest'){
       if(![640,1024,1536].includes(size))return fail('Invalid analysis size')
       try{
+        const snapshot=lookup(id)!
+        const before=[snapshot.title,snapshot.category,snapshot.keywords,snapshot.metadataSource]
+        if(action==='cloud'&&previous&&JSON.stringify(previous)!==JSON.stringify(before))return fail('Metadata changed while waiting. Review the image before analyzing again.',409)
         const preview=await sharp(file(id)).resize(size,size,{fit:'inside',withoutEnlargement:true}).jpeg({quality:85}).toBuffer()
         const meta=await generate(provider,model,preview,env,fetch,action==='suggest'?field:'')
         if(!('title' in meta))return fail('Invalid metadata')
         if(action==='suggest')return Response.json({value:meta[field as keyof typeof meta]})
-        db().prepare("UPDATE assets SET title=?,category=?,keywords=?,issue='',metadataSource='cloud' WHERE id=? AND coalesce(metadataSource,'')!='csv'").run(meta.title,meta.category,meta.keywords,id)
+        const saved=db().prepare("UPDATE assets SET title=?,category=?,keywords=?,issue='',metadataSource='cloud' WHERE id=? AND title IS ? AND category IS ? AND keywords IS ? AND metadataSource IS ?").run(meta.title,meta.category,meta.keywords,id,...before)
+        if(!saved.changes)return fail('Metadata was edited during analysis. Your edits were preserved.',409)
         return Response.json({ok:true})
       }catch(error){
         if(error instanceof CloudError)return fail(error.message,422)

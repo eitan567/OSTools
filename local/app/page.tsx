@@ -7,6 +7,7 @@ import {Inspiration} from './Inspiration'
 import {resolveImage,imageChoices,imageProviders,openSize} from './image-models.mjs'
 import {uniqueNames} from './names'
 import {Children,isValidElement,useEffect,useRef,useState,useMemo} from 'react'
+import {TaskPanel,useTaskQueue,type Progress} from './TaskPanel'
 import {ProductStudio} from './ProductStudio'
 type Settings=Record<string,string>
 const providers=['Vertex','VertexExpress','Gemini','OpenAI','Anthropic','OpenRouter','xAI','Mistral','Groq','Together','Custom']
@@ -401,6 +402,9 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
    note(matched+' CSV matches · '+added+' added · '+skipped+' duplicates · '+failed+' unsupported · '+data.filter(r=>r.issue).length+' need review')
   }catch(e){note((e as Error).message);await refresh().catch(()=>{})}finally{setBusy(false)}
  }
+ const queue=useTaskQueue(note)
+ const [panel,selectPanel]=useState<'jobs'|'log'>('jobs')
+ function showQueue(){selectPanel('jobs');setOutput(true)}
  async function processSelected(action:string){
   setBusy(true)
   try{
@@ -409,11 +413,15 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
     if(!batch.length)throw Error('No pending images. Use the refresh icon to update an individual field.')
     if(batch.some(r=>r.metadataSource==='csv'))throw Error('CSV rows are protected. Use the refresh icon for an individual field.')
     if(!await approve('Send '+batch.length+' previews to '+provider+' / '+model+'? Charges may apply. Successful results replace existing metadata.'))return
-    for(const [i,r] of batch.entries()){
-     note('Analyzing '+(i+1)+' / '+batch.length)
-     await request({action,id:r.id,size,provider,model:model.trim()})
-    }
-    note('Metadata generated for '+batch.length+' images')
+    queue.add('Analyze · '+provider+' / '+model,batch.length,batch.map(r=>'cloud:'+r.id),async task=>{
+     for(const [i,r] of batch.entries()){
+      await task.before(labelOf(r))
+      await request({action,id:r.id,size,provider,model:model.trim(),previous:[r.title??null,r.category??null,r.keywords??null,r.metadataSource??null]})
+      task.completed(i+1)
+      await refresh()
+     }
+    })
+    showQueue()
    }else if(action==='sftp'){
     const {destination}=await (await request({action:'destination'})).json()
     if(!await approve('Upload '+chosen.length+' processed JPEGs and matching CSV to '+destination+' in a new folder?'))return
@@ -423,21 +431,27 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
     note('Preparing ZIP…')
     await downloadBatch(selected);note('ZIP prepared · '+selected.length+' images and CSV')
    }else{
-    const smallImages=chosen.filter(r=>r.width*r.height<target*1e6)
+    const smallImages=chosen.filter(r=>!r.alpha&&r.width*r.height<target*1e6)
+    if(!smallImages.length)throw Error('Select a non-transparent image below the target size.')
     if(!vertexReady)throw Error('Configure Vertex AI in Settings for cloud upscaling.')
     if(!await approve('Send '+smallImages.length+' full images to Vertex Imagen ('+region+') for cloud upscaling? Charges may apply. Originals and CSV data are preserved.'))return
-    for(const r of smallImages){
-      note('Upscaling '+r.name);await request({action,id:r.id,target})
-    }
-    note('Upscaling complete')
+    queue.add('Upscale · Vertex · '+target+' MP',smallImages.length,smallImages.map(r=>'upscale:'+r.id),async task=>{
+     for(const [i,r] of smallImages.entries()){
+      await task.before(labelOf(r))
+      await request({action,id:r.id,target})
+      task.completed(i+1)
+      await refresh()
+     }
+    })
+    showQueue()
    }
-  }catch(e){note((e as Error).message)}finally{setBusy(false);await refresh().catch(()=>{})}
+  }catch(e){note((e as Error).message)}finally{setBusy(false)}
  }
 
  const [studio,openStudio]=useState(false),[brief,setBrief]=useState('')
  const [options,configureStudio]=useState(()=>studioOptions(settings))
  const [prompts,setPrompts]=useState<PlanItem[]>([]),[planning,waitPlan]=useState(false),[problem,explain]=useState('')
- const [running,markRunning]=useState(false),[remember,setRemember]=useState(false)
+ const [remember,setRemember]=useState(false)
  const {provider:generator,model:imageModel}=resolveImage(provider,options.generator,options.imageModel)
  const {ratio,resolution,autoMeta,autoScale,autoZip}=options
  const ideas=Number(options.ideas),variants=Number(options.variants),total=ideas*variants
@@ -451,11 +465,12 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const canPlan=!!writerModel&&configured(writer)
  const validCount=Number.isInteger(total)&&total>=1&&total<=100
  const canCreate=!!imageModel&&configured(generator)&&(!autoMeta||!!model.trim()&&configured(provider))&&(!autoScale||vertexReady)&&(!needsPlan||canPlan)
- async function planBatch():Promise<PlanItem[]>{
+ async function planBatch(task?:Progress):Promise<PlanItem[]>{
   const all:PlanItem[]=[]
   const group=Math.floor(20/variants)
   for(let offset=0;offset<ideas;offset+=group){
-   if(stop.current)throw Error('Stopped before generation.')
+   if(task)await task.before('Planning prompts · '+(offset+1)+' / '+ideas)
+   else if(stop.current)throw Error('Stopped before generation.')
    const previous=Array.from(new Set(all.map(p=>p.topic))).join(', ').slice(-880)
    const next={...plan,ideas:Math.min(group,ideas-offset),brief:brief+(previous?' Avoid repeating prior topics: '+previous:'')}
    const result=await (await request({action:'plan',provider:writer,model:writerModel,plan:next})).json()
@@ -475,50 +490,52 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  }
  async function createBatch(){
   if(busy||!validCount||!canCreate)return
-  stop.current=false;markRunning(true);setBusy(true)
+  if(remember){
+   setBusy(true)
+   try{await persist({...settings,studioDefaults:JSON.stringify(options)})}
+   catch(e){note((e as Error).message);return}
+   finally{setBusy(false)}
+  }
+  queue.add('Create · '+generator+' / '+imageModel,total,[],async task=>{
   const created:string[]=[]
-  let stage='Planning'
   try{
-   if(remember)await persist({...settings,studioDefaults:JSON.stringify(options)})
-   note('Planning '+total+' prompts…')
    const direct=[brief,options.style,options.audience,options.avoid&&'Exclude '+options.avoid].filter(Boolean).join('. ')
-   const batch=prompts.length?prompts:needsPlan?await planBatch():[{text:direct}]
+   const batch=prompts.length?prompts:needsPlan?await planBatch(task):[{text:direct}]
    if(batch.length!==total||batch.some(p=>!p.text.trim()||p.text.length>4000))throw Error('Check prompt lengths and count.')
-   if(needsPlan)setPrompts(batch as PlanItem[])
+
    for(let i=1;i<=total;i++){
-    if(stop.current)break
     const progress=i+' / '+total
-    stage='Generation';note('Creating image '+progress)
+    await task.before('Creating image '+progress)
     const {row,added}:{row:Row,added:boolean}=await (await request({action:'createImage',prompt:batch[i-1].text.trim(),provider:generator,model:imageModel,ratio,resolution})).json()
     if(!added)throw Error('Duplicate result. Existing image and metadata preserved.')
-    created.push(row.id);setSelected([...created]);last([...created]);setFilter('All');search('')
+    created.push(row.id);last([...created])
     await refresh()
     if(autoMeta){
-     stage='Metadata';note('Analyzing preview '+progress)
-     await request({action:'cloud',id:row.id,provider,model:model.trim(),size})
+     await task.before('Analyzing preview '+progress)
+     await request({action:'cloud',id:row.id,provider,model:model.trim(),size,previous:[row.title??null,row.category??null,row.keywords??null,row.metadataSource??null]})
      const library=await refresh();const current=library.find(r=>r.id===row.id)
      if(current?.title&&current.metadataSource==='cloud'&&!current.exportName){
-      stage='Naming'
+      await task.before('Naming '+progress)
       const name=uniqueNames(library,[{id:row.id,text:current.title}])[0]
       await request({action:'rename',changes:[{id:row.id,text:current.title,previous:current.name,expected:name}]})
      }
     }
     if(autoScale&&row.width*row.height<target*1e6){
-     stage='Upscale';note('Upscaling in Vertex AI '+progress)
+     await task.before('Upscaling in Vertex AI '+progress)
      await request({action:'upscale',id:row.id,target})
     }
+    task.completed(i)
+    await refresh()
    }
-   if(stop.current){note('Stopped · '+created.length+' images saved.');return}
    if(autoZip){
-    stage='ZIP export'
+    await task.before('ZIP export')
     const library=await refresh()
     if(library.filter(r=>created.includes(r.id)&&status(r)==='Ready').length!==total)throw Error('Resolve pending metadata or size warnings first.')
     await downloadBatch(created)
    }
-   note('Created '+created.length+(autoZip?' · ZIP and CSV prepared.':' · Review the selected images before export.'))
-   setPrompts([])
-  }catch(e){note(stage+' stopped · '+(e as Error).message+(created.length?' Saved '+created.length+' images. Retry only the missing step.':''))}
-  finally{await refresh().catch(()=>{});setBusy(false);markRunning(false)}
+  }finally{await refresh().catch(()=>{})}
+  })
+  showQueue()
  }
  const [draft,changeDraft]=useState<{id:string,field:Field,text:string,error?:string,suggested?:boolean}|null>(null)
  const [sending,send]=useState(false)
@@ -647,7 +664,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  return <main className="shell" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy&&!editing&&!detail&&!studio)run([...e.dataTransfer.files])}}>
  {opening&&<div dangerouslySetInnerHTML={{__html:splash}}/>}
  <div className="desk" style={{'--l':showLeft?'min('+leftWidth+'px,22vw)':'0px','--r':showRight?'min('+rightWidth+'px,30vw)':'0px'} as React.CSSProperties}>
- <div className="titlebar"><strong><Glyph k="image"/> OSTools</strong><About edition={edition}/>
+ <div className="titlebar"><strong><Glyph k="image"/> OSTools</strong>
  <button onClick={()=>picker.current?.click()} disabled={busy}>Import</button><button onClick={launchStudio} disabled={busy}>Create</button>
  <label><Glyph k="search"/><input ref={find} type="search" placeholder="Search library" aria-label="Search library" value={query} onChange={e=>{setTab('');search(e.target.value)}}/><kbd>Ctrl F</kbd></label>
  {icon('left','Toggle explorer · Ctrl B',()=>setFilesPane(!filesPane),showLeft)}
@@ -661,8 +678,8 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  {icon('shop','Etsy products',()=>chosen.length?openProducts(true):note('Select one or more designs in the library first.'),products,busy||chosen.length>100)}
  {icon('export','Export ZIP + CSV',()=>processSelected('export'),undefined,blocked)}
  <span className="space"/>
- {icon('settings','Settings',()=>edit(true),editing,busy)}
- {icon('logout','Sign out',logout,undefined,busy)}
+ {icon('settings','Settings',()=>edit(true),editing,busy||!!queue.count)}
+ {icon('logout','Sign out',logout,undefined,busy||!!queue.count)}
  </div>
  {showLeft&&<aside className="explorer">
  <div className="panelTitle">Explorer{icon('plus','Import files · Ctrl O',()=>picker.current?.click(),undefined,busy)}</div>
@@ -688,8 +705,8 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <button disabled={busy||!chosen.length} onClick={()=>startNames(chosen)}>Rename selected</button>
  <button disabled={busy||!chosen.length||chosen.length>100} onClick={()=>openProducts(true)}>Etsy products</button>
  <span className="space"/>
- <button disabled={busy||!rows.length} onClick={()=>model.trim()?processSelected('cloud'):edit(true)}>✧ {model.trim()?'Analyze':'Set up AI'}</button>
- <button disabled={busy||!chosen.some(r=>r.width*r.height<target*1e6)} onClick={()=>processSelected('upscale')}>Upscale · {target} MP</button>
+ <button disabled={busy||!rows.length||(!model.trim()&&!!queue.count)} onClick={()=>model.trim()?processSelected('cloud'):edit(true)}>✧ {model.trim()?'Analyze':'Set up AI'}</button>
+ <button disabled={busy||!chosen.some(r=>!r.alpha&&r.width*r.height<target*1e6)} onClick={()=>processSelected('upscale')}>Upscale · {target} MP</button>
  <button disabled={blocked} onClick={()=>processSelected('sftp')}>SFTP + CSV</button>
  <button className="primary" disabled={blocked} onClick={()=>processSelected('export')}>Export ZIP + CSV</button></div>
 
@@ -706,27 +723,20 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  {!visible.length&&<div className="welcome"><div className="art"><Glyph k="image"/></div>
  <h1>{rows.length?'No matching files':'Image workspace'}</h1>
  <p>{rows.length?'Try a different search or collection.':'Drop images, ZIP archives or CSV files here.'}</p>
- {rows.length?<button onClick={()=>library()}>Show all images</button>:<><button disabled={busy} onClick={()=>picker.current?.click()}><Glyph k="import"/>Import files <kbd>Ctrl O</kbd></button><button disabled={busy} onClick={launchStudio}><Glyph k="create"/>Create images</button><button disabled={busy} onClick={()=>edit(true)}><Glyph k="settings"/>Configure models</button></>}</div>}
+ {rows.length?<button onClick={()=>library()}>Show all images</button>:<><button disabled={busy} onClick={()=>picker.current?.click()}><Glyph k="import"/>Import files <kbd>Ctrl O</kbd></button><button disabled={busy} onClick={launchStudio}><Glyph k="create"/>Create images</button><button disabled={busy||!!queue.count} onClick={()=>edit(true)}><Glyph k="settings"/>Configure models</button></>}</div>}
  </section></>}
- {output&&<div className="output"><div className="panelTitle">Output {icon('close','Close output',()=>setOutput(false))}</div>
- {history.length?history.slice().reverse().map((m,i)=><div key={i}>{m}</div>):'No activity yet.'}</div>}
+ {output&&<div className="output"><div className="panelTitle">
+ <button aria-pressed={panel==='jobs'} onClick={()=>selectPanel('jobs')}>Queue · {queue.count}</button>
+ <button aria-pressed={panel==='log'} onClick={()=>selectPanel('log')}>Output</button>
+ {icon('close','Close output',()=>setOutput(false))}</div>
+ {panel==='jobs'?<TaskPanel queue={queue}/>:history.length?history.slice().reverse().map((m,i)=><div key={i}>{m}</div>):'No activity yet.'}</div>}
  </div>
- {showRight&&<aside className="props">
- <div className="sash" onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={e=>resizePanel('right',e)}/>
- <div className="panelTitle">Properties{icon('close','Hide properties',()=>setPropsPane(false))}</div>
- {current?<div className="inspector">
- <button className="hero" onClick={()=>openFile(current)}><img src={preview(current.id)} alt="Open image"/></button>
- <strong>{labelOf(current)}</strong><small>{current.width} × {current.height} px · {(current.width*current.height/1e6).toFixed(2)} MP</small>
- <details open><summary>Metadata</summary>
- {(['title','category','keywords'] as Field[]).map(k=><div key={k}><small>{k.toUpperCase()}</small>{cell(current,k,false,true)}</div>)}</details>
- <details><summary>File info</summary><small>Original</small>{current.original||current.name}<small>Export</small>{current.exportName||current.name}<small>Source</small>{current.metadataSource||'—'}</details>
- <button className="blue" onClick={()=>inspect(current)}>Image details</button></div>:<div className="idle"><Glyph k="image"/>Select an image to view its details and edit metadata.</div>}
- </aside>}
- <div className="foot"><button onClick={()=>setOutput(!output)}>❯_ {busy?'Working':'Output'}</button><span>{selected.length} selected</span><span>{ready.length} ready</span>
- <button className="msg" title={message} onClick={()=>setOutput(true)}>{message||'Local workspace'}</button>
- {running&&<button onClick={()=>{stop.current=true;note('Stopping after current image…')}}>Stop</button>}
- {lastIds.length>0&&<button disabled={busy} onClick={()=>startNames(rows.filter(r=>lastIds.includes(r.id)))}>Rename imported ({lastIds.length})</button>}
- <button disabled={busy} onClick={()=>edit(true)}>{check?.ok?'✓ ':''}{provider||'Settings'}</button></div>
+ <div className="foot"><button className="queueButton" aria-pressed={output&&panel==='jobs'} onClick={()=>output&&panel==='jobs'?setOutput(false):showQueue()}>Queue · {queue.count}</button>
+ <button onClick={()=>{selectPanel('log');setOutput(!output||panel!=='log')}}>❯_ {busy?'Working':'Output'}</button><span>{selected.length} selected</span><span>{ready.length} ready</span>
+ <button className="msg" title={message} onClick={()=>{selectPanel('log');setOutput(true)}}>{message||'Local workspace'}</button>
+ {lastIds.length>0&&<button className="recentBatch" disabled={busy} onClick={()=>startNames(rows.filter(r=>lastIds.includes(r.id)))}>Rename imported ({lastIds.length})</button>}
+ <button disabled={busy||!!queue.count} onClick={()=>edit(true)}>{check?.ok?'✓ ':''}{provider||'Settings'}</button>
+ <About edition={edition}/></div>
  </div>
 
 
@@ -763,7 +773,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  {variants>1&&<small>Review variations for meaningful differences before submission. Avoid near duplicates.</small>}
  <small>API charges may apply for planning, generation, analysis and upscaling. Topic ideas are AI suggestions without live sales data.</small></div>
  {!validCount&&<div role="alert">Choose up to 100 images per batch.</div>}
- {(!canCreate||!canPlan)&&<button onClick={()=>{openStudio(false);edit(true)}}>Set up models and credentials</button>}
+ {(!canCreate||!canPlan)&&<button disabled={!!queue.count} onClick={()=>{openStudio(false);edit(true)}}>Set up models and credentials</button>}
  <button disabled={!validCount||!canPlan} onClick={previewPlan}>{planning?'Planning…':prompts.length?'Suggest new prompts':'Preview suggested topics & prompts'}</button>
  </div>
  {prompts.map((p,i)=><label key={i}>{i+1}. {p.topic}<small>{p.reason}</small><textarea rows={3} maxLength={4000} value={p.text} onChange={e=>setPrompts(prompts.map((q,j)=>i===j?{...q,text:e.target.value}:q))}/></label>)}

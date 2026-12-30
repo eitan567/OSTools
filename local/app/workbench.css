@@ -153,7 +153,7 @@ main.entry form p,main.entry form small,main.entry form label{color:#bac5d4}
 @media(max-width:1100px){.desk .crumb{font-size:0}.desk .crumb button{font-size:12px}.desk .work .bar button{font-size:11px}.desk .work .bar{max-height:110px}}
 @media(max-width:760px){.desk .titlebar .tool[title*="output"]{margin-left:auto}.desk .work .bar{max-height:98px}.desk .work .bar nav{width:100%}.desk .work .bar nav button{flex:1}}
 
-.aboutBadge,.entry form button.aboutBadge,.desk .titlebar button.aboutBadge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--edge);border-radius:6px;padding:5px 9px;font-size:12px;font-weight:400;line-height:16px;background:var(--soft);color:var(--accent);white-space:nowrap}
+.aboutBadge,.entry form button.aboutBadge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--edge);border-radius:6px;padding:5px 9px;font-size:12px;font-weight:400;line-height:16px;background:var(--soft);color:var(--accent);white-space:nowrap}
 .entry form button.aboutBadge{align-self:center;margin:14px auto 0}
 .aboutLayer dialog{width:min(400px,94vw)}
 .aboutBody .appSignature{display:flex;align-items:center;gap:12px;color:var(--accent);padding-top:6px}
@@ -165,9 +165,37 @@ main.entry form p,main.entry form small,main.entry form label{color:#bac5d4}
 .aboutBody dd{margin:0;font-weight:600;text-align:right}
 
 .desk .titlebar>strong{margin-right:5px}
-.desk .titlebar .aboutBadge strong{font:600 12px 'Segoe UI';letter-spacing:0;margin:0}
-.desk .titlebar button.aboutBadge:hover,.entry form button.aboutBadge:hover{background:#304f72;color:#fff}
+.entry form button.aboutBadge:hover{background:#304f72;color:#fff}
 .aboutLayer.shell{--accent:#80baff;--muted:#adb9c9;--edge:#394353}
-@media(max-width:1100px){.desk .titlebar>button:not(.tool):not(.aboutBadge){display:none}}
+@media(max-width:1100px){.desk .titlebar>button:not(.tool){display:none}}
 @media(max-width:760px){.desk .titlebar label{width:calc(100vw - 290px);left:auto;right:54px;transform:none}}
-@media(max-width:530px){.desk .titlebar>strong svg,.desk .titlebar button.aboutBadge svg{display:none}.desk .titlebar label{width:calc(100vw - 226px);right:42px}.desk .titlebar button.aboutBadge{padding:4px;gap:4px}}
+
+.desk .foot{padding-right:0;gap:7px}
+.desk .foot button.aboutBadge{display:flex;align-items:center;gap:5px;height:100%;background:#114d8c;border:0;border-radius:0;border-left:1px solid #ffffff36;padding:0 10px;color:white;font-size:12px}
+.desk .foot button.aboutBadge:hover{background:#256eb6}
+.desk .foot button.aboutBadge strong{font-weight:600}
+.desk .foot .recentBatch{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;display:block;text-align:left}
+.desk .foot .msg{min-width:0;flex:1 1 100px}
+.desk .foot .queueButton[aria-pressed=true]{background:#ffffff22;color:white}
+.desk .output{height:clamp(160px,28vh,360px);padding:0 12px 10px}
+.desk .output .panelTitle{justify-content:flex-start;background:#131820;gap:8px;z-index:1;height:35px;border-bottom:1px solid var(--edge)}
+.desk .output .panelTitle button{font:12px 'Segoe UI';height:100%;border-radius:0}
+.desk .output .panelTitle [aria-pressed=true]{color:#aed5ff;border-bottom:2px solid #4da2f8;background:none}
+.desk .output .panelTitle .tool{margin-left:auto}
+.desk .taskList{font:12px 'Segoe UI';color:#c7d2e2}
+.desk .queueActions{display:flex;align-items:center;gap:4px;padding:5px 0;flex-wrap:wrap}
+.desk .queueActions small{margin-right:auto}
+.desk .taskList button{border:1px solid #3d4c61;min-height:25px}
+.desk .job{display:grid;grid-template-columns:minmax(0,1fr) 130px 65px;gap:12px;align-items:center;border-top:1px solid #293342;padding:7px 0}
+.desk .job progress{display:block;width:100%;height:6px;margin-top:3px;accent-color:#65b2ff}
+.desk .job small{margin:2px 0}
+.desk .job[data-phase=Failed] small{color:#ffaaa7}
+.desk .job[data-phase=Done] span{color:#84dfbd}
+@media(max-width:760px){
+ .desk .foot{gap:2px;padding-left:2px}
+ .desk .foot button.aboutBadge{padding:0 5px}
+ .desk .foot button.aboutBadge svg{display:none}
+ .desk .foot button{font-size:11px;padding:1px 3px}
+ .desk .job{grid-template-columns:1fr 94px 50px;gap:5px}
+}
+@media(max-width:530px){.desk .foot .recentBatch{display:none}.desk .titlebar>strong svg{display:none}.desk .titlebar label{width:calc(100vw - 150px);right:42px}}
