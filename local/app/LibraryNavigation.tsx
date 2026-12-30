@@ -1,14 +1,23 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 
 type Preference={pages:boolean}
+
+// Older workspaces stored one mode per view. Use the opening view once,
+// then persist a single library preference on the next mode change.
+function readMode(saved:string,openingView:string){
+ try{
+  const prefs=JSON.parse(saved||'{}')
+  if(typeof prefs?.pages==='boolean')return prefs.pages
+  return (prefs?.[openingView]??prefs?.Table??prefs?.Gallery??prefs?.Cards)?.pages===true
+ }catch{return false}
+}
 const batch=48
 
 export function useLibraryNavigation<T>(items:T[],view:string,filter:string,query:string,active:boolean,density:string,saved:string,save:(value:string)=>Promise<void>,report:(message:string)=>void){
- let preferences:Record<string,Preference>={}
- try{preferences=JSON.parse(saved)||{}}catch{}
- const pages=preferences[view]?.pages===true
+ const openingView=useRef(view)
+ const pages=readMode(saved,openingView.current)
  const [size,setSize]=useState(1)
- const key=JSON.stringify([view,filter,query,pages])
+ const key=JSON.stringify([pages?null:view,filter,query,pages])
  const [position,setPosition]=useState({key,index:0})
  const [saving,setSaving]=useState(false)
  const scroller=useRef<HTMLDivElement>(null)
@@ -18,7 +27,7 @@ export function useLibraryNavigation<T>(items:T[],view:string,filter:string,quer
  const start=pages?index*size:0
  const end=Math.min(count,(index+1)*(pages?size:batch))
  const shown=items.slice(start,end)
- const pageKey=key
+ const pageKey=view+key
  useEffect(()=>{
   if(position.key!==key)setPosition({key,index:0})
   else if(pages&&position.index>=count&&position.index!==start)setPosition({key,index:start})
@@ -27,8 +36,10 @@ export function useLibraryNavigation<T>(items:T[],view:string,filter:string,quer
  const [zoom,setZoom]=useState(100)
  useLayoutEffect(()=>{
   const root=scroller.current
-  if(!root||active||view!=='Table')return
-  root.style.setProperty('--table-scale',String(zoom/100))
+  if(!root||active)return
+  // Scale the grid itself so CSS auto-fill and the pager use the same dimensions.
+  const content=root.querySelector('table')??root
+  content.style.zoom=String(zoom/100)
   function wheel(e:WheelEvent){
    if(!e.ctrlKey||!e.deltaY)return
    e.preventDefault()
@@ -49,7 +60,7 @@ export function useLibraryNavigation<T>(items:T[],view:string,filter:string,quer
  },[zoom,view,key,active,populated])
  useLayoutEffect(()=>{
   if(pages&&scroller.current)scroller.current.scrollTop=0
- },[key,pages,index])
+ },[pageKey,pages,index])
 
  useLayoutEffect(()=>{
   const root=scroller.current
@@ -84,7 +95,7 @@ export function useLibraryNavigation<T>(items:T[],view:string,filter:string,quer
   observer.observe(root)
   if(header)observer.observe(header)
   return ()=>observer.disconnect()
- },[active,pages,key,populated,density,zoom])
+ },[active,pages,pageKey,populated,density,zoom])
  useEffect(()=>{
   const root=scroller.current
   if(active||pages||!root||end>=count)return
@@ -102,7 +113,7 @@ export function useLibraryNavigation<T>(items:T[],view:string,filter:string,quer
  },[key,active,pages,view,index,end,count,items[end-1]])
  async function change(next:Preference){
   setSaving(true)
-  try{await save(JSON.stringify({...preferences,[view]:next}))}
+  try{await save(JSON.stringify(next))}
   catch(error){report((error as Error).message)}
   finally{setSaving(false)}
  }

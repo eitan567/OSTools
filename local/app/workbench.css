@@ -390,8 +390,7 @@ main.entry form p,main.entry form small,main.entry form label{color:#bac5d4}
  .desk .work .bar.libraryTools button{padding-inline:3px}
 }
 
-/* Keep zoom local to the table. The pager and workbench stay at native size. */
-.desk .work .scroll table{zoom:var(--table-scale,1)}
+/* Allow a partial final row without scrolling the surrounding workspace. */
 .desk .work .paged .scroll{overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
 .desk .paged td{height:var(--fit-row,var(--min-row))}
 .desk .paged th:nth-child(2){width:min(80px,23%)}
