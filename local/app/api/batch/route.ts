@@ -1,11 +1,15 @@
+import {research,examples} from '../../research.mjs'
+import {signIn} from '../../google-login.mjs'
+import {uniqueNames} from '../../names'
+import {authorized,account,manage,preferences} from '../../vault'
+import {CsvError,importRows,destination,upload} from '../../transfer.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
 import { mkdirSync,existsSync,readFileSync,writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Readable } from 'node:stream'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
-import { mkdtemp,rm,readFile,writeFile } from 'node:fs/promises'
+import {createImage,enlargeImage,scaleFactor} from '../../cloud.mjs'
+import { mkdtemp,rm,writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
 import yauzl from 'yauzl'
 import yazl from 'yazl'
@@ -22,6 +26,10 @@ function db(){
       CREATE TABLE IF NOT EXISTS assets(
       id TEXT PRIMARY KEY,name TEXT,width INTEGER,height INTEGER,
       title TEXT,keywords TEXT,category INTEGER,issue TEXT DEFAULT '')`)
+    const cols=conn.prepare('PRAGMA table_info(assets)').all()
+    for(const col of ['original','releases','metadataSource','exportName']){
+      if(!cols.some(c=>c.name===col))conn.exec('ALTER TABLE assets ADD COLUMN '+col+' TEXT')
+    }
   }
   return conn
 }
@@ -37,17 +45,28 @@ const thumb=(id:string)=>resolve(home,id+'.thumb.jpg')
 const lookup=(id:string)=>db().prepare('SELECT * FROM assets WHERE id=?').get(id)
 export async function GET(req:Request){
   if(!guard(req))return fail('Local access only',403)
+  if(new URL(req.url).searchParams.has('session'))return account(req,db())
+  if(!authorized(req))return fail('Sign in again.',401)
+  const full=new URL(req.url).searchParams.get('full')
+  if(full&&lookup(full)){
+    const scaled=resolve(home,full+'.scaled.jpg')
+    return new Response(readFileSync(existsSync(scaled)?scaled:file(full)),{headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store'}})
+  }
   const id=new URL(req.url).searchParams.get('thumb')
   if(id){
     if(!lookup(id))return fail('Unknown image',404)
-    return new Response(readFileSync(thumb(id)),{headers:{'Content-Type':'image/jpeg','Cache-Control':'private,max-age=86400'}})
+    return new Response(readFileSync(thumb(id)),{headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store'}})
   }
   return Response.json(db().prepare('SELECT * FROM assets ORDER BY rowid DESC').all(),{headers:{'Cache-Control':'no-store'}})
 }
-async function ingest(bytes:Buffer,name:string){
+async function ingest(bytes:Buffer,name:string,imported:string[]){
   if(!bytes.length||bytes.length>limit)throw Error('Input exceeds 45 MB or is empty')
   const id=createHash('sha256').update(bytes).digest('hex')
-  if(lookup(id))return false
+  if(lookup(id)){
+    imported.push(id)
+    db().prepare("UPDATE assets SET original=? WHERE id=? AND original IS NULL").run(name.split(/[\\/]/).pop()!,id)
+    return false
+  }
   const input=sharp(bytes,{limitInputPixels:100_000_000,failOn:'warning'})
   const meta=await input.metadata()
   if(!['png','jpeg','webp'].includes(meta.format)||meta.hasAlpha||Number(meta.pages)>1)
@@ -57,8 +76,9 @@ async function ingest(bytes:Buffer,name:string){
   const small=await sharp(data).resize(640,640,{fit:'inside',withoutEnlargement:true}).jpeg({quality:90}).toBuffer()
   const label=name.split(/[\\/]/).pop()!.replace(/\.[^.]*$/,'').replace(/[^A-Za-z0-9]+/g,'_').slice(0,13)||'image'
   writeFileSync(file(id),data);writeFileSync(thumb(id),small)
-  return !!db().prepare('INSERT OR IGNORE INTO assets(id,name,width,height) VALUES(?,?,?,?)')
-    .run(id,label+'_'+id.slice(0,12)+'.jpg',info.width,info.height).changes
+  imported.push(id)
+  return !!db().prepare('INSERT OR IGNORE INTO assets(id,name,width,height,original) VALUES(?,?,?,?,?)')
+    .run(id,label+'_'+id.slice(0,12)+'.jpg',info.width,info.height,name.split(/[\\/]/).pop()!).changes
 }
 async function archive(bytes:Buffer,accept:(b:Buffer,n:string)=>Promise<void>){
   const zip=await new Promise<yauzl.ZipFile>((ok,no)=>yauzl.fromBuffer(bytes,{lazyEntries:true},(e,z)=>e?no(e):ok(z)))
@@ -82,22 +102,19 @@ async function archive(bytes:Buffer,accept:(b:Buffer,n:string)=>Promise<void>){
     zip.readEntry()
   })
 }
-async function upscale(id:string,target:number){
-  const exe=process.env.OST_ESRGAN,models=process.env.OST_MODELS
-  if(!exe||!models||!existsSync(exe))return fail('Configure OST_ESRGAN and OST_MODELS for local 4x upscaling')
+async function upscale(id:string,target:number,env:NodeJS.ProcessEnv){
   const row=lookup(id)!
   const area=Number(row.width)*Number(row.height)
   if(area>=target*1e6)return Response.json({unchanged:true})
   if(existsSync(resolve(home,id+'.scaled.jpg')))return fail('Already enlarged. Reimport original in a new workspace for another target')
-  if(area*16<target*1e6||area*16>100e6)return fail('Outside safe 4x range')
+  const factor=scaleFactor(Number(row.width),Number(row.height),target)
   const temp=await mkdtemp(resolve(home,'job-'))
   try{
-    const out=resolve(temp,'render.png')
-    await promisify(execFile)(exe,['-i',file(id),'-o',out,'-m',models,'-n',process.env.OST_MODEL||'realesrgan-x4plus','-s','4','-f','png'],{timeout:300000})
-    const image=sharp(await readFile(out),{limitInputPixels:100e6})
+    const result=await enlargeImage(readFileSync(file(id)),factor,env)
+    const image=sharp(result,{limitInputPixels:100e6})
     const m=await image.metadata()
-    if(m.width!==Number(row.width)*4||m.height!==Number(row.height)*4)throw Error('Invalid 4x output')
-    const {data,info}=await image.resize({width:Math.ceil(Number(row.width)*Math.sqrt(target*1e6/area))+1}).withIccProfile('srgb').jpeg({quality:96,chromaSubsampling:'4:4:4'}).toBuffer({resolveWithObject:true})
+    if(m.width!==Number(row.width)*factor||m.height!==Number(row.height)*factor)throw new CloudError('Unexpected image dimensions. Original preserved.')
+    const {data,info}=await image.resize({width:Math.min(m.width,Math.ceil(Number(row.width)*Math.sqrt(target*1e6/area))+1)}).withIccProfile('srgb').jpeg({quality:96,chromaSubsampling:'4:4:4'}).toBuffer({resolveWithObject:true})
     if(data.length>limit||info.width*info.height<target*1e6)throw Error('Size check failed')
     await writeFile(resolve(temp,'ready.jpg'),data)
     const {rename}=await import('node:fs/promises')
@@ -106,42 +123,157 @@ async function upscale(id:string,target:number){
     return Response.json({ok:true})
   }finally{await rm(temp,{recursive:true,force:true})}
 }
-function bundle(ids:string[],target:number){
-  const zip=new yazl.ZipFile()
-  let csv='Filename,Title,Keywords,Category,Releases\r\n',part=1,lines=0
-  function flush(){zip.addBuffer(Buffer.from(csv),'Metadata-'+(part++)+'.csv');csv='Filename,Title,Keywords,Category,Releases\r\n';lines=0}
+async function bundle(ids:string[],target:number,remote=false,env=process.env){
+  const images:{name:string,source:string|Buffer}[]=[]
+  let csv='Filename,Title,Keywords,Category,Releases\r\n'
   const names=new Set()
   for(const id of new Set(ids)){
     const row=lookup(id)
-    if(!row?.title||row.issue||Number(row.width)*Number(row.height)<target*1e6||names.has(row.name))return fail('Selection contains a blocked or duplicate image')
+    if(row?.exportName)row.name=row.exportName
+    if(!row?.title||!row.keywords||!row.category||row.issue||Number(row.width)*Number(row.height)<target*1e6||names.has(row.name))return fail('Selection contains a blocked or duplicate image')
     names.add(row.name)
-    const line=[row.name,row.title,row.keywords,row.category,''].map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')+'\r\n'
-    if(lines>=4999||Buffer.byteLength(csv)+Buffer.byteLength(line)>1e6)flush()
-    csv+=line;lines++
+    const line=[row.name,row.title,row.keywords,row.category,row.releases||''].map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')+'\r\n'
+    csv+=line
     const scaled=resolve(home,id+'.scaled.jpg')
-    zip.addFile(existsSync(scaled)?scaled:file(id),String(row.name),{compress:false})
+    images.push({source:existsSync(scaled)?scaled:file(id),name:String(row.name)})
   }
-  flush();zip.end()
+  const files=[...images,{source:Buffer.from(csv),name:'Metadata-1.csv'}]
+  if(remote){
+    try{return Response.json(await upload(files,env))}
+    catch{return fail('SFTP failed. Check host fingerprint, credentials and folder permissions. Partial uploads may remain.',502)}
+  }
+  const zip=new yazl.ZipFile()
+  for(const {source,name} of files){
+    if(typeof source==='string')zip.addFile(source,name,{compress:false})
+    else zip.addBuffer(source,name)
+  }
+  zip.end()
   return new Response(Readable.toWeb(zip.outputStream as Readable) as ReadableStream,{headers:{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="OSTools.zip"'}})
 }
 export async function POST(req:Request){
   if(!guard(req)||req.headers.get('x-ost')!=='local')return fail('Local access only',403)
   try{
+    if(new URL(req.url).searchParams.has('session'))return await manage(req,db())
+    if(!authorized(req))return fail('Sign in again.',401)
+    const env={...process.env,...preferences(db())}
+    const includeIds=new URL(req.url).searchParams.has("includeIds")
     const name=new URL(req.url).searchParams.get('name')
+    if(new URL(req.url).searchParams.has('csv')){
+      const length=Number(req.headers.get('content-length'))
+      if(!length||length>50e6)return fail('CSV batch limit is 50 MB')
+      try{
+        const sheets=(await req.formData()).getAll('csv')
+        const inputs=await Promise.all(sheets.map(async f=>{
+          if(typeof f==='string'||!f.name.toLowerCase().endsWith('.csv'))throw Error()
+          return Buffer.from(await f.arrayBuffer())
+        }))
+        return Response.json(importRows(db(),inputs,includeIds))
+      }catch(error){return fail(error instanceof CsvError?error.message:'Check CSV columns, format and 5000 row limit. No metadata changed.')}
+    }
     if(name){
       const max=/\.zip$/i.test(name)?512e6:limit
       if(!Number(req.headers.get('content-length'))||Number(req.headers.get('content-length'))>max)return fail('File exceeds size limit',413)
       const bytes=Buffer.from(await req.arrayBuffer())
+      const imported:string[]=[]
       let added=0,duplicates=0;const errors:string[]=[]
-      const accept=async(b:Buffer,n:string)=>{try{if(await ingest(b,n))added++;else duplicates++}catch{errors.push(n)}}
+      const accept=async(b:Buffer,n:string)=>{try{if(await ingest(b,n,imported))added++;else duplicates++}catch{errors.push(n)}}
       if(/\.zip$/i.test(name))await archive(bytes,accept);else await accept(bytes,name)
-      return Response.json({added,duplicates,errors})
+      return Response.json({added,duplicates,errors,...(includeIds?{imported}:{})})
     }
-    const {action,id,ids,title,category,keywords,issue,target=4}=await req.json()
+    const {action,query,topic,plan,prompt,ratio,resolution,id,ids,changes,field,value,previous,title,category,keywords,issue,target=4,provider,model,size=1024,destination:confirmed}=await req.json()
     if(!Number.isInteger(target)||target<4||target>100)return fail('Invalid target')
+    if(action==='research')return Response.json(await research(provider,model,topic,env))
+    if(action==='examples')return Response.json(await examples(query,env))
+    if(action==='plan'){
+      if(!plan||typeof plan!=='object')return fail('Missing preferences')
+      return Response.json(await generate(provider,model,plan,env,fetch,'plan'))
+    }
+    if(action==='createImage'){
+      const bytes=await createImage(provider,model,prompt,ratio,resolution,env)
+      const imported:string[]=[]
+      const original='generated-'+createHash('sha256').update(bytes).digest('hex').slice(0,12)+'.jpg'
+      const added=await ingest(bytes,original,imported)
+      return Response.json({row:lookup(imported[0]),added})
+    }
+    if(action==='rename'){
+      if(!Array.isArray(changes)||!changes.length||changes.length>5000)return fail('Select up to 5000 files')
+      const library=db().prepare('SELECT id,name,original,exportName FROM assets').all() as unknown as import('../../names').AssetName[]
+      const byId=new Map(library.map(r=>[r.id,r]))
+      const seen=new Set()
+      for(const change of changes){
+        const row=byId.get(change?.id)
+        if(!row||seen.has(row.id)||typeof change.text!=='string'||change.text.length>512)return fail('Invalid filename selection')
+        if((row.exportName||row.name)!==change.previous)return fail('Names changed. Reload before renaming.',409)
+        seen.add(row.id)
+      }
+      const names=uniqueNames(library,changes)
+      if(names.some((name,i)=>!name||name!==changes[i].expected))return fail('Check the proposed filenames and try again.',409)
+      const update=db().prepare('UPDATE assets SET exportName=? WHERE id=?')
+      db().exec('BEGIN IMMEDIATE')
+      try{
+        names.forEach((name,i)=>update.run(name,changes[i].id))
+        db().exec('COMMIT')
+      }catch(e){db().exec('ROLLBACK');throw e}
+      return Response.json({renamed:names.length})
+    }
+    if(action==='googleLogin'){
+      const saved=preferences(db())
+      if(saved.provider!=='Vertex'||saved.vertexAuth!=='Google account')return fail('Choose Google account for Vertex AI.')
+      try{await signIn();return Response.json({ok:true})}
+      catch(e){return fail(e instanceof Error?e.message:'Google sign-in failed',422)}
+    }
+    if(action==='checkModel'){
+      const saved=preferences(db())
+      if(!saved.provider||!saved.model?.trim())return fail('Save a provider and model ID first.')
+      const colors=['red','blue','green','yellow']
+      const expected=colors[Math.floor(Math.random()*colors.length)]
+      const sample=await sharp({create:{width:128,height:128,channels:3,background:expected}}).jpeg().toBuffer()
+      try{
+        const result=await generate(saved.provider,saved.model.trim(),sample,env,fetch,'check')
+        if(!('color' in result)||result.color!==expected)return fail('Model responded but did not identify the test color.',422)
+        return Response.json({provider:saved.provider,model:saved.model,checkedAt:Date.now()})
+      }catch(error){
+        return fail(error instanceof CloudError?error.message:'Vision test failed.',422)
+      }
+    }
+    if(action==='destination')return destination(env)?Response.json({destination:destination(env)}):fail('Open Settings to configure SFTP.')
+    if(action==='sftp'&&Array.isArray(ids)&&ids.length&&ids.length<=5000){
+      if(!destination(env)||destination(env)!==confirmed)return fail('Confirm SFTP destination')
+      return await bundle(ids,target,true,env)
+    }
     if(action==='export'&&Array.isArray(ids)&&ids.length&&ids.length<=5000)return bundle(ids,target)
     if(typeof id!=='string'||!lookup(id))return fail('Unknown item')
-    if(action==='upscale')return upscale(id,target)
+    if(action==='upscale')return await upscale(id,target,env)
+    if(action==='suggest'||action==='edit'){
+      if(field!=='title'&&field!=='keywords'&&field!=='category'&&!(action==='suggest'&&field==='filename'))return fail('Unknown metadata field')
+      if(action==='edit'){
+        const next=typeof value==='string'?value.trim():value
+        if(field==='category'){
+          if(!Number.isInteger(next)||next<1||next>21)return fail('Choose a category.')
+        }else{
+          if(typeof next!=='string'||!next||next.length>3000||/^[=+@-]|[\r\n\0]/.test(next))return fail('Enter a single line of text without a formula prefix.')
+          if(field==='keywords'&&(next.split(',').length>49||next.split(',').some(k=>!k.trim())))return fail('Use up to 49 keywords separated by commas, with no empty entries.')
+        }
+        const updated=db().prepare("UPDATE assets SET "+field+"=?, metadataSource=CASE WHEN metadataSource='csv' THEN 'csv' ELSE 'manual' END WHERE id=? AND "+field+" IS ?").run(next,id,previous??null)
+        if(!updated.changes)return fail('This field changed. Reload before editing.',409)
+        return Response.json(lookup(id))
+      }
+    }
+    if(action!=='suggest'&&lookup(id)?.metadataSource==='csv')return fail('CSV metadata is protected')
+    if(action==='cloud'||action==='suggest'){
+      if(![640,1024,1536].includes(size))return fail('Invalid analysis size')
+      try{
+        const preview=await sharp(file(id)).resize(size,size,{fit:'inside',withoutEnlargement:true}).jpeg({quality:85}).toBuffer()
+        const meta=await generate(provider,model,preview,env,fetch,action==='suggest'?field:'')
+        if(!('title' in meta))return fail('Invalid metadata')
+        if(action==='suggest')return Response.json({value:meta[field as keyof typeof meta]})
+        db().prepare("UPDATE assets SET title=?,category=?,keywords=?,issue='',metadataSource='cloud' WHERE id=? AND coalesce(metadataSource,'')!='csv'").run(meta.title,meta.category,meta.keywords,id)
+        return Response.json({ok:true})
+      }catch(error){
+        if(error instanceof CloudError)return fail(error.message,422)
+        throw error
+      }
+    }
     if(action!=='analyze')return fail('Invalid action')
     if(issue)db().prepare('UPDATE assets SET issue=?,title=NULL,keywords=NULL,category=NULL WHERE id=?').run(String(issue).slice(0,120),id)
     else{
@@ -150,5 +282,6 @@ export async function POST(req:Request){
       db().prepare("UPDATE assets SET title=?,category=?,keywords=?,issue='' WHERE id=?").run(title,category,keywords,id)
     }
     return Response.json({ok:true})
-  }catch(e){console.error(e instanceof Error?e.name:'Batch error');return fail('Processing failed. Check file integrity, limits or local engine configuration.')}
+  }catch(e){if(e instanceof CloudError)return fail(e.message,422);console.error(e instanceof Error?e.name:'Batch error');return fail('Processing failed. Check file integrity and size limits.')}
 }
+import {generate,CloudError} from '../../cloud.mjs'

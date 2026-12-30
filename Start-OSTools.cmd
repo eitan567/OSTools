@@ -4,10 +4,15 @@ cd /d "%~dp0local" || goto fail
 set "NEXT_TELEMETRY_DISABLED=1"
 set "OST_DATA=%LOCALAPPDATA%\OSTools\data"
 where node.exe >nul 2>nul || goto neednode
-node -e "process.exit(Number(process.versions.node.split('.')[0])>=24?0:1)" || goto neednode
+for /f "delims=" %%N in ('where node.exe') do (
+  "%%N" -e "process.exit(Number(process.versions.node.split('.')[0])>=24?0:1)" && (
+    set "PATH=%%~dpN;%PATH%"
+    goto nodefound
+  )
+)
+goto neednode
+:nodefound
 if not exist node_modules\next\package.json call npm.cmd ci --no-audit --no-fund
-if errorlevel 1 goto fail
-if not exist public\vision.js call npm.cmd run models
 if errorlevel 1 goto fail
 if not exist .next\BUILD_ID call npm.cmd run build
 if errorlevel 1 goto fail

@@ -1,99 +1,637 @@
 'use client'
-import {useEffect,useRef,useState} from 'react'
-type Meta={title:string,keywords:string,category:number}
-type Row=Partial<Meta>&{id:string,name:string,width:number,height:number,issue:string}
-declare global {interface Window {OSTVision:{beginBatch:()=>void,analyze:(canvas:HTMLCanvasElement)=>Promise<Meta>}}}
+import {Inspiration} from './Inspiration'
+import {resolveImage,imageChoices,imageProviders,openSize} from './image-models.mjs'
+import {uniqueNames} from './names'
+import {Children,isValidElement,useEffect,useRef,useState,useMemo} from 'react'
+type Settings=Record<string,string>
+const providers=['Vertex','VertexExpress','Gemini','OpenAI','Anthropic','OpenRouter','xAI','Mistral','Groq','Together','Custom']
+const labels:Settings={'gemini-nano-banana-3':'Nano Banana 3','gpt-image-2.6-sunburst':'GPT-Image-2.6 Sunburst','gpt-image-2.6-flare':'GPT-Image-2.6 Flare',Vertex:'Google Vertex AI',VertexExpress:'Vertex AI Express',Custom:'OpenAI compatible'}
+const googleModels=['gemini-3.8-flash','gemini-3.5-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-4-argon']
+const defaults={vertexAuth:'OAuth token',provider:'Vertex',size:'1024',target:'4',view:'Auto',density:'Comfortable',SFTP_PORT:'22',SFTP_DIR:'.',GOOGLE_CLOUD_LOCATION:'global'}
 const api='/api/batch'
+function Brand(){return <strong className="brand"><i/>OSTools</strong>}
+function Choice({value,options,change,label}:{value:string,options:string[],change:(s:string)=>void,label:string}){
+ const [open,toggle]=useState(false)
+ const menu=useRef<HTMLDivElement>(null)
+ useEffect(()=>{
+  const list=menu.current
+  if(!list||!open)return
+  const panel=list.closest('.modalBody')
+  const button=list.previousElementSibling
+  if(!button||!panel||getComputedStyle(list).position!=='absolute')return
+  const place=()=>{
+   const bounds=panel.getBoundingClientRect(),anchor=button.getBoundingClientRect()
+   const above=anchor.top-bounds.top,below=bounds.bottom-anchor.bottom
+   const flip=below<Math.min(list.scrollHeight,180)&&above>below
+   list.style.top=flip?'auto':'100%'
+   list.style.bottom=flip?'100%':'auto'
+   list.style.maxHeight=Math.max(72,Math.min(180,(flip?above:below)-6))+'px'
+  }
+  place()
+  const current=list.querySelector<HTMLElement>('[aria-pressed=true]')
+  if(current)list.scrollTop=current.offsetTop-(list.clientHeight-current.offsetHeight)/2
+  window.addEventListener('resize',place)
+  return ()=>window.removeEventListener('resize',place)
+ },[open])
+ return <div className="choice" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();toggle(false)}}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))toggle(false)}}>
+ <button type="button" aria-label={label} aria-expanded={open} onClick={()=>toggle(!open)}>{labels[value]||value}<span>⌄</span></button>
+ {open&&<div className="options" ref={menu}>{options.map(s=><button type="button" key={s} aria-pressed={s===value} onClick={()=>{change(s);toggle(false)}}>{labels[s]||s}</button>)}</div>}</div>
+}
+function Modal({title,close,children}:{title:string,close:()=>void,children:React.ReactNode}){
+ const ref=useRef<HTMLDialogElement>(null)
+ useEffect(()=>{const el=ref.current!;el.showModal();return ()=>el.close()},[])
+ const content=Children.toArray(children)
+ const tail=content.at(-1)
+ const footer=isValidElement(tail)&&tail.type==='footer'?content.pop():null
+ return <dialog ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();close()}}>
+ <div className="line"><h2>{title}</h2><button aria-label="Close" onClick={close}>×</button></div>
+ <div className="modalBody">{content}</div>
+ {footer}</dialog>
+}
+async function session(body?:object){
+ const r=await fetch(api+'?session',{cache:'no-store',...(body?{method:'POST',headers:{'x-ost':'local'},body:JSON.stringify(body)}:{})})
+ const data=await r.json()
+ if(!r.ok)throw Error(data.error)
+ return data
+}
+export default function Page(){
+ const [state,set]=useState<'loading'|'login'|'create'|'active'>('loading')
+ const [error,warn]=useState(''),[saving,save]=useState(false)
+ const [settings,update]=useState<Settings>({}),[keys,configure]=useState<string[]>([])
+ function apply(data:{settings:Settings,configured:string[]}){
+  const next={...data.settings}
+  for(const [k,v] of Object.entries(defaults))if(!next[k])next[k]=v
+  update(next);configure(data.configured)
+ }
+ async function load(){
+  const d=await session()
+  if(d.active)apply(d)
+  set(d.active?'active':d.exists?'login':'create')
+ }
+ useEffect(()=>{load().catch(()=>warn('Unable to connect. Reload to retry.'))},[])
+ if(state==='active')return <Workspace settings={settings} keysSet={keys} persist={async settings=>apply(await session({action:'save',settings}))} logout={async()=>{await session({action:'logout'});location.reload()}}/>
+ const create=state==='create'
+ return <main className="entry"><div className="scene"><Brand/><div className="frame"><i/><i/><i/><i/></div><div className="caption">OSTOOLS &nbsp; / &nbsp; IMAGE WORKSPACE</div></div>
+ <form noValidate onSubmit={async e=>{
+  e.preventDefault()
+  const f=new FormData(e.currentTarget),password=f.get('password')
+  if(create&&password!==f.get('repeat'))return warn('Passwords do not match.')
+  save(true);warn('')
+  try{await session({action:state,password});await load()}catch(e){warn((e as Error).message)}finally{save(false)}
+ }}>
+ <Brand/><h1>{state==='loading'?'Opening workspace…':create?'Create your password':'Welcome back'}</h1>
+ {state!=='loading'&&<><p>{create?'Set a local password for this workspace. Keep it safe. There is no email recovery.':'Sign in to your local image library.'}</p>
+ <label>Password<input name="password" type="password" placeholder={create?'At least 10 characters':'Enter password'} autoComplete={create?'new-password':'current-password'}/></label>
+ {create&&<label>Confirm password<input name="repeat" type="password" autoComplete="new-password"/></label>}
+ <button className="primary" disabled={saving}>{create?'Create workspace password':'Sign in'} →</button></>}
+ <p role="alert">{error}</p></form></main>
+}
+type PlanItem={topic:string,reason:string,text:string}
+function studioOptions(settings:Settings){
+ const base={writer:'Use vision provider',writerModel:'',generator:'Auto',imageModel:'Auto',ratio:'4:3',resolution:'4K',ideas:'1',variants:'1',audience:'',style:'',avoid:'',autoMeta:true,autoScale:false,autoZip:false}
+ try{return {...base,...JSON.parse(settings.studioDefaults||'{}')} as typeof base}catch{return base}
+}
+type Options=ReturnType<typeof studioOptions>
+function Preferences({value:v,update,vision}:{vision:string,value:Options,update:(v:Options)=>void}){
+ const resolved=resolveImage(vision,v.generator,v.imageModel)
+ const pick=(k:keyof Options,label:string,options:string[])=><div>{label}<Choice value={String(v[k])} label={label} options={options} change={x=>update({...v,[k]:x,...(k==='generator'?{imageModel:'Auto'}:{})})}/></div>
+ const text=(k:keyof Options,label:string,example:string)=><label>{label}<input maxLength={400} value={String(v[k])} placeholder={example} onChange={e=>update({...v,[k]:e.target.value})}/></label>
+ const toggle=(k:keyof Options,label:string)=><label><input type="checkbox" checked={!!v[k]} onChange={e=>update({...v,[k]:e.target.checked})}/> {label}</label>
+ const nums=Array.from({length:100},(_,i)=>String(i+1))
+ return <>
+ <div className="studioGroup">
+ <div className="pair">{pick('ideas','Topics',nums)}{pick('variants','Variations per topic',nums.slice(0,10))}</div>
+ <details><summary>Creative preferences · {v.ratio} · {v.resolution}</summary>
+ {text('audience','Audience & intended use','Travel campaigns, web banners')}
+ {text('style','Style & composition','Natural light, space for headlines')}
+ {text('avoid','Exclude','People, text, busy backgrounds')}
+ <div className="pair">{pick('ratio','Aspect ratio',['4:3','3:4','1:1','16:9','9:16','3:2','2:3'])}{pick('resolution','Resolution',['1K','2K','4K'])}</div>
+ </details>
+ <details><summary>Prompt writer · {v.writerModel||'Vision model'}</summary>
+ {pick('writer','Prompt provider',['Use vision provider',...providers])}
+ {text('writerModel','Text model ID','Leave blank to reuse vision model ID')}
+ </details>
+ <details><summary>Image API · {resolved.provider} · {resolved.model||'Choose provider'}</summary>
+ {pick('generator','Image provider',['Auto',...imageProviders])}<small>Auto follows your vision provider. Pick a provider to lock a different image model.</small>
+ {v.generator!=='Auto'&&pick('imageModel','Generation model',['Auto',...imageChoices(resolved.provider)])}
+ </details>
+ </div>
+ <div className="studioGroup">
+ {toggle('autoMeta','Analyze previews, add metadata and name files')}
+ {toggle('autoScale','Upscale undersized images via Vertex Imagen')}
+ {toggle('autoZip','Download ZIP + CSV when all images are ready')}
+ </div>
+ </>
+}
+type Check={ok:boolean,message:string}
+function SettingsPanel({settings,keysSet,persist,close,check,reportCheck}:{check:Check|null,reportCheck:(c:Check|null)=>void,settings:Settings,keysSet:string[],persist:(s:Settings)=>Promise<void>,close:()=>void}){
+ const [s,set]=useState(settings),[tab,show]=useState(settings.provider==='Vertex'&&settings.vertexAuth==='Google account'?'AI models':'Workspace'),[err,warn]=useState(''),[busy,wait]=useState(false)
+ const [dirty,mark]=useState(false)
+ const change=(k:string,v:string)=>{mark(true);set(old=>({...old,[k]:v}))}
+ const field=(k:string,name:string,secret=false)=><label>{name}<input type={secret?'password':'text'} autoComplete={secret?'new-password':'off'} value={s[k]||''} placeholder={keysSet.includes(k)?'Configured · leave blank to keep':''} onChange={e=>change(k,e.target.value)}/></label>
+ const choice=(k:string,name:string,options:string[])=><div className="field">{name}<Choice label={name} value={s[k]} options={options} change={v=>change(k,v)}/></div>
+ const browserAuth=s.provider==='Vertex'&&s.vertexAuth==='Google account'
+ const [connecting,connect]=useState(false)
+ const service=s.provider==='Vertex'&&s.vertexAuth==='Service account JSON'
+ const credential=service?'VERTEX_SERVICE_JSON':s.provider==='Vertex'?'VERTEX_ACCESS_TOKEN':s.provider==='VertexExpress'?'VERTEX_API_KEY':s.provider.toUpperCase()+'_API_KEY'
+ const missing=[!s.model?.trim()&&'model ID',s.provider==='Vertex'&&!s.GOOGLE_CLOUD_PROJECT?.trim()&&'project ID',s.provider==='Custom'&&!s.CUSTOM_BASE_URL?.trim()&&'base URL',!browserAuth&&!s[credential]?.trim()&&!keysSet.includes(credential)&&(service?'service account JSON':s.provider==='Vertex'?'OAuth access token':'API key')].filter(Boolean)
+ async function testModel(signIn=false){
+  wait(true);warn('');reportCheck(null)
+  try{
+   await persist(s)
+   mark(false)
+   if(signIn){
+    connect(true)
+    await request({action:'googleLogin'})
+    warn('')
+    setSignedIn(true)
+    return
+   }
+   const result=await (await request({action:'checkModel'})).json()
+   reportCheck({ok:true,message:result.model+' · Vision verified at '+new Date(result.checkedAt).toLocaleTimeString()})
+  }catch(e){reportCheck({ok:false,message:(e as Error).message})}
+  finally{wait(false);connect(false)}
+ }
+ const [signedIn,setSignedIn]=useState(false)
+ return <Modal title="Settings" close={()=>{if(!busy)close()}}>
+ <nav>{['Workspace','AI models','Creation','SFTP'].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>show(t)}>{t}</button>)}</nav>
+ <fieldset disabled={busy} className="fields">{tab==='Workspace'?<>
+ {choice('view','Default view',['Auto','Table','Gallery','Cards'])}
+ {choice('density','Table spacing',['Comfortable','Compact'])}
+ {choice('target','Minimum size (MP)',['4','6','8','12','16','24'])}
+ <p>Auto uses a table on desktop and cards on small screens. The size threshold determines export readiness.</p>
+ </>:tab==='Creation'?<div className="studio"><Preferences vision={s.provider} value={studioOptions(s)} update={v=>change('studioDefaults',JSON.stringify(v))}/>
+ {s.provider!=='Gemini'&&field('GEMINI_API_KEY','Gemini API key',true)}
+ {s.provider!=='OpenAI'&&field('OPENAI_API_KEY','OpenAI API key',true)}
+ {s.provider!=='VertexExpress'&&field('VERTEX_API_KEY','Vertex Express API key',true)}
+ {field('ADOBE_STOCK_KEY','Adobe Stock API key · optional previews',true)}
+ <small>Up to 100 images per batch. Configure each provider in AI models. The selected vision model handles analysis.</small></div>:tab==='AI models'?<>
+ {choice('provider','Provider',providers)}
+ {['Vertex','VertexExpress','Gemini'].includes(s.provider)&&<div className="field">Google model<Choice label="Google model" options={googleModels} value={googleModels.includes(s.model)?s.model:'Choose model'} change={v=>change('model',v)}/></div>}
+ {field('model','Vision model ID')}
+ {s.provider==='Vertex'&&choice('vertexAuth','Authentication',['Google account','OAuth token','Service account JSON'])}
+ {s.provider==='Vertex'&&<>{field('GOOGLE_CLOUD_PROJECT','Project ID')}{field('GOOGLE_CLOUD_LOCATION','Location')}</>}
+ {s.provider==='Custom'&&field('CUSTOM_BASE_URL','HTTPS base URL')}
+ {browserAuth?<div className="field">Google account<small>Sign in once in your browser. Google Cloud CLI refreshes access automatically.</small></div>:service?<label>Service account JSON
+ <input type="file" accept=".json" onChange={async e=>{
+  const file=e.target.files?.[0]
+  if(!file)return
+  try{
+   if(file.size>32000)throw Error()
+   const data=JSON.parse(await file.text())
+   if(data.type!=='service_account'||typeof data.client_email!=='string'||!data.private_key?.startsWith('-----BEGIN PRIVATE KEY-----'))throw Error()
+   change(credential,JSON.stringify({type:data.type,client_email:data.client_email,private_key:data.private_key}))
+   if(!s.GOOGLE_CLOUD_PROJECT&&data.project_id)change('GOOGLE_CLOUD_PROJECT',data.project_id)
+   warn('')
+  }catch{warn('Choose a valid Google service account JSON key.')}
+ }}/>
+ <small>{s[credential]?'Key selected':keysSet.includes(credential)?'Key configured':'Encrypted locally when saved'}</small></label>:field(credential,s.provider==='Vertex'?'Access token':'API key',true)}
+ {choice('size','Preview long edge (px)',['640','1024','1536'])}
+ <div className="testPanel">
+ <strong aria-live="polite" data-result={busy||dirty||!check?'unknown':check.ok?'pass':'fail'}>{connecting?'Finish Google sign-in in your browser…':busy?'Testing…':missing.length?'Missing '+missing.join(', '):dirty?'Changes not tested':check?.message||'Not tested in this session'}</strong>
+ {s.provider==='Vertex'&&<small>Model availability depends on your project and location. You can also type a model ID. For a Vertex Express API key choose Vertex AI Express.</small>}
+ {browserAuth&&<small>{signedIn?'Google sign-in completed. Test the model separately.':'Sign-in saves settings and opens Google. No model call is made.'}</small>}
+ <small>Testing sends one synthetic 128 × 128 image. Usage beyond eligible credits may be billed. No library files are sent.</small>
+ {browserAuth&&<button className="primary" disabled={busy||!!missing.length} onClick={()=>testModel(true)}>Sign in with Google</button>}{' '}
+ <button disabled={busy||!!missing.length} onClick={()=>testModel()}>Save &amp; test connection</button>
+ </div>
+ </>:<>
+ {field('SFTP_HOST','Server')}{field('SFTP_PORT','Port')}{field('SFTP_USER','Username')}{field('SFTP_PASSWORD','Password',true)}
+ {field('SFTP_DIR','Remote folder')}{field('SFTP_FINGERPRINT','Host fingerprint (SHA256:…)')}
+ <p>Verify the fingerprint with your server operator. Private keys can be configured in .env.local.</p>
+ </>}</fieldset>
+ <div role="alert">{err}</div><footer><button disabled={busy} onClick={close}>Cancel</button><button className="primary" disabled={busy} onClick={async()=>{
+ wait(true);try{await persist(s);if(dirty)reportCheck(null);close()}catch(e){warn((e as Error).message)}finally{wait(false)}
+ }}>Save settings</button></footer></Modal>
+}
+const categories=['Animals','Buildings and Architecture','Business','Drinks','The Environment','States of Mind','Food','Graphic Resources','Hobbies and Leisure','Industry','Landscapes','Lifestyle','People','Plants and Flowers','Culture and Religion','Science','Social Issues','Sports','Technology','Transport','Travel']
+function categoryName(id?:number){return categories[(id||0)-1]||'Choose category'}
+type Field='title'|'keywords'|'category'
+type Meta={title:string,keywords:string,category:number}
+type Row=Partial<Meta>&{exportName?:string,original?:string,releases?:string,metadataSource?:string,id:string,name:string,width:number,height:number,issue:string}
+
 const preview=(id:string)=>api+'?thumb='+id
 async function request(body:object|File){
  const upload=body instanceof File
- const r=await fetch(api+(upload?'?name='+encodeURIComponent(body.name):''),{method:'POST',headers:{'x-ost':'local'},body:upload?body:JSON.stringify(body)})
- if(!r.ok)throw Error((await r.json()).error)
+ const r=await fetch(api+(upload?'?includeIds=1&name='+encodeURIComponent(body.name):''),{method:'POST',headers:{'x-ost':'local'},body:upload?body:JSON.stringify(body)})
+ if(r.status===401)location.reload();if(!r.ok)throw Error((await r.json()).error)
  return r
 }
-async function analyze(id:string){
- const img=new Image();img.src=preview(id);await img.decode()
- const c=document.createElement('canvas');c.width=img.width;c.height=img.height;c.getContext('2d')!.drawImage(img,0,0)
- const result=await window.OSTVision.analyze(c)
- return result
+
+const splitTags=(value:string)=>value.split(/[,\n]/).map(t=>t.trim()).filter(Boolean)
+function TagPreview({text}:{text:string}){
+ const ref=useRef<HTMLSpanElement>(null)
+ useEffect(()=>{
+  const box=ref.current
+  if(!box)return
+  const measure=()=>{
+   const chips=Array.from(box.querySelectorAll('span'))
+   const more=box.querySelector('i')!
+   const clipped=box.scrollHeight>box.clientHeight+1
+   more.hidden=!clipped
+   for(const chip of chips){
+    chip.style.visibility=clipped&&chip.offsetTop>0&&chip.offsetLeft+chip.offsetWidth>box.clientWidth-30?'hidden':'visible'
+   }
+  }
+  const observer=new ResizeObserver(measure)
+  observer.observe(box);measure()
+  return ()=>observer.disconnect()
+ },[text])
+ if(!text)return <>Add keywords</>
+ return <span className="tagPreview" ref={ref}>{splitTags(text).map((tag,i)=><span key={i}>{tag}</span>)}<i hidden>…</i></span>
 }
-export default function Page(){
+function TagEditor({row,rows,draft,change,save,close,regenerate,busy}:{
+ row:Row,rows:Row[],draft:{text:string,error?:string,suggested?:boolean},change:(text:string)=>void,save:(text:string)=>void,close:()=>void,regenerate:()=>void,busy:boolean
+}){
+ const [input,type]=useState(''),[index,edit]=useState(-1),[error,warn]=useState(''),[active,highlight]=useState(-1)
+ const ref=useRef<HTMLInputElement>(null)
+ const tags=splitTags(draft.text)
+ const vocabulary=useMemo(()=>{
+  const counts=new Map<string,number>()
+  for(const r of rows)for(const word of splitTags(r.keywords||'')){
+   const key=word.toLowerCase()
+   counts.set(key,(counts.get(key)||0)+1)
+  }
+  return [...counts].sort((a,b)=>b[1]-a[1]).map(([word])=>word)
+ },[rows])
+ const prefix=input.trim().toLowerCase()
+ const suggestions=prefix?vocabulary.filter(w=>w.startsWith(prefix)&&!tags.some(t=>t.toLowerCase()===w)).slice(0,7):[]
+ function reset(){type('');edit(-1);highlight(-1);warn('')}
+ function commit(value:string,finish=false){
+  const added=splitTags(value)
+  if(!added.length&&(!finish||index>=0))return warn('Enter a keyword or cancel editing.')
+  const next=[...tags]
+  next.splice(index<0?tags.length:index,index<0?0:1,...added)
+  if(new Set(next.map(t=>t.toLowerCase())).size!==next.length)return warn('This keyword is already in the list.')
+  if(next.length>49)return warn('Use up to 49 keywords.')
+  if(finish&&!next.length)return warn('Add at least one keyword.')
+  const result=next.join(', ')
+  if(finish){save(result);return}
+  change(result);reset();ref.current?.focus()
+ }
+ return <Modal title="Edit keywords" close={close}>
+ <p>{row.original||row.name} · {tags.length} / 49</p>
+ <small>Click a tag to edit it. Use × to remove it. Press Enter or comma to add.</small>
+ <div className="tagList">{tags.map((tag,i)=><div key={i} className={index===i?'activeTag':''}>
+ <button disabled={busy} onClick={()=>{edit(i);type(tag);warn('');highlight(-1);ref.current?.focus();ref.current?.select()}}>{tag}</button>
+ <button disabled={busy} aria-label={'Remove '+tag} onClick={()=>{change(tags.filter((_,n)=>n!==i).join(', '));reset()}}>×</button></div>)}</div>
+ <div className="tagAdd"><input autoFocus aria-label="Keyword" ref={ref} value={input} placeholder="Add or paste keywords" disabled={busy} onChange={e=>{type(e.target.value);highlight(-1);warn('')}} onKeyDown={e=>{
+  if(e.nativeEvent.isComposing)return
+  if(e.key==='Escape'&&(index>=0||input)){e.stopPropagation();e.preventDefault();reset()}
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();highlight(Math.max(-1,Math.min(suggestions.length-1,active+(e.key==='ArrowDown'?1:-1))))}
+  if(e.key==='Enter'||e.key===','){e.preventDefault();commit(suggestions[active]||input)}
+ }}/>
+ <button disabled={busy} onClick={()=>commit(input)}>{index<0?'Add':'Update'}</button>
+ {index>=0&&<button disabled={busy} onClick={reset}>Undo</button>}</div>
+ {suggestions.length>0&&<div className="suggestions">{suggestions.map((s,i)=><button key={s} aria-pressed={i===active} disabled={busy} onClick={()=>commit(s)}>{s}</button>)}</div>}
+ {draft.suggested&&<small>Previous · {row.keywords}</small>}
+ <div role="alert">{error||draft.error}</div>
+ <footer><button disabled={busy||!!input.trim()} onClick={regenerate}>↻ Regenerate</button>
+ <button disabled={busy} onClick={close}>Cancel</button><button disabled={busy} className="primary" onClick={()=>commit(input,true)}>Save</button></footer>
+ </Modal>
+}
+
+function Workspace({settings,keysSet,persist,logout}:{settings:Settings,keysSet:string[],persist:(s:Settings)=>Promise<void>,logout:()=>void}){
  const [rows,setRows]=useState<Row[]>([]),[selected,setSelected]=useState<string[]>([]),[filter,setFilter]=useState('All')
- const [message,note]=useState(''),[busy,setBusy]=useState(false),[target,setTarget]=useState(4)
+ const [message,note]=useState(''),[busy,setBusy]=useState(false)
+ const {provider,model}=settings,target=Number(settings.target),size=Number(settings.size)
+ const [editing,edit]=useState(false),[query,search]=useState(''),[detail,inspect]=useState<Row|null>(null)
+ const [layout,switchTo]=useState(''),[mobile,small]=useState(false)
+ const [prompt,ask]=useState<{text:string,finish:(v:boolean)=>void}|null>(null)
+ function approve(text:string){return new Promise<boolean>(finish=>ask({text,finish:v=>{ask(null);finish(v)}}))}
+ useEffect(()=>{
+  const mq=matchMedia('(max-width:760px)')
+  const resize=()=>small(mq.matches)
+  resize();mq.addEventListener('change',resize)
+  return ()=>mq.removeEventListener('change',resize)
+ },[])
+ const view=layout||(settings.view==='Auto'?(mobile?'Cards':'Table'):settings.view)
  const picker=useRef<HTMLInputElement>(null)
- async function refresh(){const response=await fetch(api,{cache:'no-store'});if(!response.ok)throw Error('Local server unavailable');const data:Row[]=await response.json();setRows(data);return data}
+ async function refresh(){const response=await fetch(api,{cache:'no-store'});if(response.status===401)location.reload();if(!response.ok)throw Error('Local server unavailable');const data:Row[]=await response.json();setRows(data);return data}
  useEffect(()=>{refresh().catch(e=>note(e.message))},[])
- const status=(r:Row)=>r.issue?'Review':!r.title?'Pending':r.width*r.height<target*1e6?'Too small':'Ready'
- const visible=rows.filter(r=>filter==='All'||status(r)===filter)
+ const incomplete=(r:Row)=>!r.title||!r.keywords||!r.category
+ const status=(r:Row)=>r.issue?'Review':incomplete(r)?'Pending':r.width*r.height<target*1e6?'Too small':'Ready'
+ const visible=rows.filter(r=>(filter==='All'||status(r)===filter)&&[r.name,r.original,r.exportName,r.title,r.keywords,categoryName(r.category)].join(' ').toLowerCase().includes(query.toLowerCase().trim()))
  const ready=rows.filter(r=>status(r)==='Ready')
  const chosen=rows.filter(r=>selected.includes(r.id))
  const all=visible.length>0&&visible.every(r=>selected.includes(r.id))
- async function run(files:File[]=[],retry=false){
+ async function run(files:File[]=[]){
   if(busy)return
   setBusy(true)
   let added=0,skipped=0,failed=0
   try{
+   const csv=(f:File)=>Number(/\.csv$/i.test(f.name))
+   const sheets=files.filter(csv)
+   files=files.filter(f=>!csv(f))
+   if(sheets.length&&!await approve('Replace matching metadata with imported CSV values?'))return
+   const imported=new Set<string>()
+   let matched=0
    for(const [i,f] of files.entries()){
     note('Importing '+(i+1)+' / '+files.length+' · '+f.name)
     const result=await (await request(f)).json()
+    for(const id of result.imported)imported.add(id)
     added+=result.added;skipped+=result.duplicates;failed+=result.errors.length
    }
-   const pending=(await refresh()).filter(r=>!r.title&&(!r.issue||retry)&&(!retry||!selected.length||selected.includes(r.id)))
-   if(pending.length&&!window.OSTVision)throw Error('Vision unavailable. Run npm run models and reload.')
-   window.OSTVision?.beginBatch()
-   for(const [i,r] of pending.entries()){
-    note('Analyzing '+(i+1)+' / '+pending.length)
-    let meta:Meta|{issue:string}
-    try{meta=await analyze(r.id)}catch(e){
-      const issue=e instanceof Error?e.message:'Analysis failed'
-      if(issue.includes('Model unavailable'))throw Error(issue)
-      meta={issue}
-    }
-    await request({action:'analyze',id:r.id,...meta})
-    if((i+1)%10===0)await refresh()
+   if(sheets.length){
+    const form=new FormData()
+    for(const sheet of sheets)form.append('csv',sheet)
+    const response=await fetch(api+'?csv=1&includeIds=1',{method:'POST',headers:{'x-ost':'local'},body:form})
+    const result=await response.json()
+    if(!response.ok)throw Error(result.error)
+    for(const id of result.imported)imported.add(id)
+    matched=result.matched
    }
    const data=await refresh()
-   note(added+' added · '+skipped+' duplicates · '+failed+' unsupported · '+data.filter(r=>r.issue).length+' need review')
+   last([...imported])
+   note(matched+' CSV matches · '+added+' added · '+skipped+' duplicates · '+failed+' unsupported · '+data.filter(r=>r.issue).length+' need review')
   }catch(e){note((e as Error).message);await refresh().catch(()=>{})}finally{setBusy(false)}
  }
  async function processSelected(action:string){
   setBusy(true)
   try{
-   if(action==='export'){
+   if(action==='cloud'){
+    const batch=chosen.length?chosen:rows.filter(r=>incomplete(r)&&r.metadataSource!=='csv'&&r.metadataSource!=='manual')
+    if(!batch.length)throw Error('No pending images. Use the refresh icon to update an individual field.')
+    if(batch.some(r=>r.metadataSource==='csv'))throw Error('CSV rows are protected. Use the refresh icon for an individual field.')
+    if(!await approve('Send '+batch.length+' previews to '+provider+' / '+model+'? Charges may apply. Successful results replace existing metadata.'))return
+    for(const [i,r] of batch.entries()){
+     note('Analyzing '+(i+1)+' / '+batch.length)
+     await request({action,id:r.id,size,provider,model:model.trim()})
+    }
+    note('Metadata generated for '+batch.length+' images')
+   }else if(action==='sftp'){
+    const {destination}=await (await request({action:'destination'})).json()
+    if(!await approve('Upload '+chosen.length+' processed JPEGs and matching CSV to '+destination+' in a new folder?'))return
+    const {folder}=await (await request({action,ids:selected,target,destination})).json()
+    note('Uploaded to '+destination+' / '+folder)
+   }else if(action==='export'){
     note('Preparing ZIP…')
-    const response=await request({action,ids:selected,target})
-    const a=document.createElement('a');a.href=URL.createObjectURL(await response.blob());a.download='OSTools.zip';a.click()
-    setTimeout(()=>URL.revokeObjectURL(a.href),60000);note('ZIP prepared · '+selected.length+' images and CSV')
+    await downloadBatch(selected);note('ZIP prepared · '+selected.length+' images and CSV')
    }else{
-    for(const r of chosen.filter(r=>r.width*r.height<target*1e6)){
+    const smallImages=chosen.filter(r=>r.width*r.height<target*1e6)
+    if(!vertexReady)throw Error('Configure Vertex AI in Settings for cloud upscaling.')
+    if(!await approve('Send '+smallImages.length+' full images to Vertex Imagen ('+region+') for cloud upscaling? Charges may apply. Originals and CSV data are preserved.'))return
+    for(const r of smallImages){
       note('Upscaling '+r.name);await request({action,id:r.id,target})
     }
     note('Upscaling complete')
    }
   }catch(e){note((e as Error).message)}finally{setBusy(false);await refresh().catch(()=>{})}
  }
- return <main onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy)run([...e.dataTransfer.files])}}>
-  <script async src="/vision.js"/>
-  <header><strong>OSTools</strong><span>Local workspace</span></header>
-  <div className="line"><h1>Stock Image Processor</h1>
-   <input hidden multiple ref={picker} type="file" accept=".jpg,.jpeg,.png,.webp,.zip" onChange={e=>{run(Array.from(e.target.files||[]));e.target.value=''}}/>
-   <button className="primary" disabled={busy} onClick={()=>picker.current?.click()}>＋ Import images or ZIP</button></div>
-  <div className="line"><div className="tabs">{['All','Pending','Too small','Review','Ready'].map(s=><button key={s} aria-pressed={filter===s} onClick={()=>setFilter(s)}>{s} {s==='All'?rows.length:rows.filter(r=>status(r)===s).length}</button>)}</div></div>
-  <section><div className="bar">
-   <button disabled={busy||!ready.length} onClick={()=>setSelected(ready.map(r=>r.id))}>Select ready</button>
-   <button disabled={busy||!selected.length} onClick={()=>setSelected([])}>Clear ({selected.length})</button>
-   <button disabled={busy||!rows.length} onClick={()=>run([],true)}>Retry analysis</button>
-   <label>Target <select disabled={busy} value={target} onChange={e=>setTarget(+e.target.value)}>{[4,6,8,12,16,24].map(n=><option value={n} key={n}>{n} MP</option>)}</select></label>
-   <button disabled={busy||!chosen.some(r=>r.width*r.height<target*1e6)} onClick={()=>processSelected('upscale')}>Upscale selected</button>
-   <button className="primary" disabled={busy||!chosen.length||chosen.some(r=>status(r)!=='Ready')} onClick={()=>processSelected('export')}>Export ZIP + CSV</button>
+
+ const [studio,openStudio]=useState(false),[brief,setBrief]=useState('')
+ const [options,configureStudio]=useState(()=>studioOptions(settings))
+ const [prompts,setPrompts]=useState<PlanItem[]>([]),[planning,waitPlan]=useState(false),[problem,explain]=useState('')
+ const [running,markRunning]=useState(false),[remember,setRemember]=useState(false)
+ const {provider:generator,model:imageModel}=resolveImage(provider,options.generator,options.imageModel)
+ const {ratio,resolution,autoMeta,autoScale,autoZip}=options
+ const ideas=Number(options.ideas),variants=Number(options.variants),total=ideas*variants
+ const writer=options.writer==='Use vision provider'?provider:options.writer
+ const writerModel=options.writerModel.trim()||model.trim()
+ const plan={ideas,variants,brief,ratio,audience:options.audience,style:options.style,avoid:options.avoid}
+ const needsPlan=!prompts.length&&(total>1||!brief.trim())
+ const region=settings.GOOGLE_CLOUD_LOCATION&&settings.GOOGLE_CLOUD_LOCATION!=='global'?settings.GOOGLE_CLOUD_LOCATION:'us-central1'
+ const vertexReady=!!settings.GOOGLE_CLOUD_PROJECT&&(settings.vertexAuth==='Google account'||keysSet.includes(settings.vertexAuth==='Service account JSON'?'VERTEX_SERVICE_JSON':'VERTEX_ACCESS_TOKEN'))
+ const configured=(p:string)=>p==='Vertex'?vertexReady:keysSet.includes(p==='VertexExpress'?'VERTEX_API_KEY':p.toUpperCase()+'_API_KEY')
+ const canPlan=!!writerModel&&configured(writer)
+ const validCount=Number.isInteger(total)&&total>=1&&total<=100
+ const canCreate=!!imageModel&&configured(generator)&&(!autoMeta||!!model.trim()&&configured(provider))&&(!autoScale||vertexReady)&&(!needsPlan||canPlan)
+ async function planBatch():Promise<PlanItem[]>{
+  const all:PlanItem[]=[]
+  const group=Math.floor(20/variants)
+  for(let offset=0;offset<ideas;offset+=group){
+   if(stop.current)throw Error('Stopped before generation.')
+   const previous=Array.from(new Set(all.map(p=>p.topic))).join(', ').slice(-880)
+   const next={...plan,ideas:Math.min(group,ideas-offset),brief:brief+(previous?' Avoid repeating prior topics: '+previous:'')}
+   const result=await (await request({action:'plan',provider:writer,model:writerModel,plan:next})).json()
+   all.push(...result.prompts)
+  }
+  if(new Set(all.map(p=>p.text.trim().toLowerCase())).size!==total)throw Error('Repeated prompts. Try a broader brief.')
+  return all
+ }
+ async function previewPlan(){
+  stop.current=false;waitPlan(true);explain('')
+  try{setPrompts(await planBatch())}catch(e){explain((e as Error).message)}finally{waitPlan(false)}
+ }
+ async function downloadBatch(ids:string[]){
+  const response=await request({action:'export',ids,target})
+  const a=document.createElement('a');a.href=URL.createObjectURL(await response.blob());a.download='OSTools.zip';a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+ }
+ async function createBatch(){
+  if(busy||!validCount||!canCreate)return
+  stop.current=false;markRunning(true);setBusy(true)
+  const created:string[]=[]
+  let stage='Planning'
+  try{
+   if(remember)await persist({...settings,studioDefaults:JSON.stringify(options)})
+   note('Planning '+total+' prompts…')
+   const direct=[brief,options.style,options.audience,options.avoid&&'Exclude '+options.avoid].filter(Boolean).join('. ')
+   const batch=prompts.length?prompts:needsPlan?await planBatch():[{text:direct}]
+   if(batch.length!==total||batch.some(p=>!p.text.trim()||p.text.length>4000))throw Error('Check prompt lengths and count.')
+   if(needsPlan)setPrompts(batch as PlanItem[])
+   for(let i=1;i<=total;i++){
+    if(stop.current)break
+    const progress=i+' / '+total
+    stage='Generation';note('Creating image '+progress)
+    const {row,added}:{row:Row,added:boolean}=await (await request({action:'createImage',prompt:batch[i-1].text.trim(),provider:generator,model:imageModel,ratio,resolution})).json()
+    if(!added)throw Error('Duplicate result. Existing image and metadata preserved.')
+    created.push(row.id);setSelected([...created]);last([...created]);setFilter('All');search('')
+    await refresh()
+    if(autoMeta){
+     stage='Metadata';note('Analyzing preview '+progress)
+     await request({action:'cloud',id:row.id,provider,model:model.trim(),size})
+     const library=await refresh();const current=library.find(r=>r.id===row.id)
+     if(current?.title&&current.metadataSource==='cloud'&&!current.exportName){
+      stage='Naming'
+      const name=uniqueNames(library,[{id:row.id,text:current.title}])[0]
+      await request({action:'rename',changes:[{id:row.id,text:current.title,previous:current.name,expected:name}]})
+     }
+    }
+    if(autoScale&&row.width*row.height<target*1e6){
+     stage='Upscale';note('Upscaling in Vertex AI '+progress)
+     await request({action:'upscale',id:row.id,target})
+    }
+   }
+   if(stop.current){note('Stopped · '+created.length+' images saved.');return}
+   if(autoZip){
+    stage='ZIP export'
+    const library=await refresh()
+    if(library.filter(r=>created.includes(r.id)&&status(r)==='Ready').length!==total)throw Error('Resolve pending metadata or size warnings first.')
+    await downloadBatch(created)
+   }
+   note('Created '+created.length+(autoZip?' · ZIP and CSV prepared.':' · Review the selected images before export.'))
+   setPrompts([])
+  }catch(e){note(stage+' stopped · '+(e as Error).message+(created.length?' Saved '+created.length+' images. Retry only the missing step.':''))}
+  finally{await refresh().catch(()=>{});setBusy(false);markRunning(false)}
+ }
+ const [draft,changeDraft]=useState<{id:string,field:Field,text:string,error?:string,suggested?:boolean}|null>(null)
+ const [sending,send]=useState(false)
+ async function begin(row:Row,field:Field,regenerate=false){
+  if(sending||busy)return
+  const current=draft?.id===row.id&&draft.field===field
+  if(draft&&!current&&!await approve('Discard your unsaved field change?'))return
+  const edit=current?draft!:{id:row.id,field,text:String(row[field]??'')}
+  changeDraft(edit)
+  if(!regenerate)return
+  if(!model.trim())return changeDraft({...edit,error:'Choose a vision model in Settings → AI models first.'})
+  if(!await approve('Send one '+size+' px preview to '+provider+' / '+model+' for a new '+field+'? Charges may apply. Review the suggestion before saving.'))return
+  send(true);setBusy(true)
+  try{
+   const result=await (await request({action:'suggest',id:row.id,field,provider,model:model.trim(),size})).json()
+   changeDraft({...edit,text:String(result.value),error:'',suggested:true})
+  }catch(e){changeDraft({...edit,error:(e as Error).message})}
+  finally{send(false);setBusy(false)}
+ }
+ async function saveField(row:Row,override?:string){
+  if(!draft||busy)return
+  const {field,text}=draft
+  setBusy(true)
+  try{
+   const value=field==='category'?Number(text):override??text
+   const updated:Row=await (await request({action:'edit',id:row.id,field,value,previous:row[field]??null})).json()
+   setRows(old=>old.map(r=>r.id===row.id?updated:r))
+   if(detail?.id===row.id)inspect(updated)
+   changeDraft(null);note('Saved '+field+' · '+(row.original||row.name))
+  }catch(e){changeDraft({...draft,error:(e as Error).message})}
+  finally{setBusy(false)}
+ }
+ function cell(row:Row,field:Field,inDialog=false){
+  const text=field==='category'?categoryName(row.category):row[field]||'Add '+field
+  const refreshButton=<button className="regen" disabled={busy} aria-label={'Regenerate '+field} onClick={()=>begin(row,field,true)}>↻</button>
+  if(field==='keywords'||!draft||draft.id!==row.id||draft.field!==field||!!detail!==inDialog)
+   return <div className="meta"><button className="value" disabled={busy} aria-label={'Edit '+field+' · '+text} onClick={()=>begin(row,field)}>{field==='keywords'?<TagPreview key={text} text={row.keywords||''}/>:text}</button>{refreshButton}</div>
+  return <div className="editor" onKeyDown={e=>{
+   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!busy)changeDraft(null)}
+   if(e.key==='Enter'&&e.target instanceof HTMLTextAreaElement&&!e.nativeEvent.isComposing){e.preventDefault();saveField(row)}
+  }}>
+   <small>{draft.suggested?'AI suggestion · review before saving':field}</small>
+   {field==='category'?<Choice label="Category" options={categories} value={categoryName(Number(draft.text))} change={v=>changeDraft({...draft,text:String(categories.indexOf(v)+1),error:''})}/>:
+   <textarea autoFocus aria-label={field} disabled={busy} rows={3} value={draft.text} onChange={e=>changeDraft({...draft,text:e.target.value,error:''})}/>}
+   {draft.suggested&&<small>Previous · {text}</small>}
+   {draft.error&&<div role="alert">{draft.error}</div>}
+   <div className="editActions"><button disabled={busy} className="primary" onClick={()=>saveField(row)}>Save</button><button disabled={busy} onClick={()=>changeDraft(null)}>Cancel</button>{refreshButton}</div>
+   {sending&&<small>Generating…</small>}
   </div>
-  <div role="status">{message||'Drop images or a ZIP anywhere to start automatic analysis.'}</div>
-  <div className="scroll"><table><thead><tr><th><input aria-label="Select visible" type="checkbox" checked={all} disabled={busy||!visible.length} onChange={()=>setSelected(all?selected.filter(id=>!visible.some(r=>r.id===id)):[...new Set([...selected,...visible.map(r=>r.id)])])}/></th>
+ }
+ const tagRow=draft?.field==='keywords'?rows.find(r=>r.id===draft.id):undefined
+ const [check,reportCheck]=useState<Check|null>(null)
+ const blocked=busy||!chosen.length||chosen.some(r=>status(r)!=='Ready')
+ const selectBox=(r:Row)=><input type="checkbox" aria-label={r.name} disabled={busy} checked={selected.includes(r.id)} onChange={e=>setSelected(e.target.checked?[...selected,r.id]:selected.filter(id=>id!==r.id))}/>
+ const picture=(r:Row)=><button className="picture" aria-label={'Preview '+r.name} onClick={()=>inspect(r)}><img loading="lazy" alt="" src={preview(r.id)}/></button>
+ const [lastIds,last]=useState<string[]>([])
+ const [rename,propose]=useState<{row:Row,text:string}[]>([])
+ const [progress,report]=useState('')
+ const stop=useRef(false)
+ function startNames(batch:Row[]){
+  if(batch.length>5000)return note('Select up to 5000 images.')
+  report('')
+  propose(batch.map(row=>({row,text:row.exportName||row.title||row.original||row.name})))
+ }
+ const proposed=uniqueNames(rename.length?rows:[],rename.map(({row,text})=>({id:row.id,text})))
+ async function suggestNames(){
+  if(!model.trim())return report('Set a vision model in Settings → AI models first.')
+  if(!await approve('Send '+rename.length+' image previews to '+provider+' / '+model+' for filename suggestions? Charges may apply. No metadata will change.'))return
+  stop.current=false;setBusy(true)
+  try{
+   for(const [i,{row}] of rename.entries()){
+    if(stop.current)break
+    report('Generating '+(i+1)+' / '+rename.length)
+    const {value}=await (await request({action:'suggest',field:'filename',id:row.id,size,model:model.trim(),provider})).json()
+    propose(old=>old.map(item=>item.row.id===row.id?{...item,text:value}:item))
+   }
+   report(stop.current?'Stopped. Review the suggestions below.':'Review the names before applying.')
+  }catch(e){report((e as Error).message)}finally{setBusy(false)}
+ }
+ async function saveNames(){
+  setBusy(true)
+  try{
+   const changes=rename.map(({row,text},i)=>({id:row.id,text,expected:proposed[i],previous:row.exportName||row.name}))
+   await request({action:'rename',changes})
+   await refresh();note('Saved '+changes.length+' export filenames');propose([])
+  }catch(e){report((e as Error).message)}finally{setBusy(false)}
+ }
+ const name=(r:Row)=><button className="filename" onClick={()=>inspect(r)}>{r.exportName||r.original||r.name}{r.exportName&&<small>Original · {r.original||r.name}</small>}</button>
+ return <main onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy&&!editing&&!detail&&!studio)run([...e.dataTransfer.files])}}>
+ <header><Brand/><span className="local">● Local workspace</span>{check&&<span className="testBadge" data-result={check.ok?'pass':'fail'}>{check.ok?check.message:'AI test failed'}</span>}<button disabled={busy} onClick={()=>edit(true)}>⚙ Settings</button><button disabled={busy} onClick={logout}>Sign out</button></header>
+ <div className="wrap">
+ <div className="line"><div><small>WORKSPACE / ASSETS</small><h1>Image library</h1></div>
+ <input hidden multiple ref={picker} type="file" accept=".jpg,.jpeg,.png,.webp,.zip,.csv" onChange={e=>{run(Array.from(e.target.files||[]));e.target.value=''}}/>
+ <div className="createRow"><button disabled={busy} onClick={()=>picker.current?.click()}>＋ Import files</button><button className="primary" disabled={busy} onClick={()=>{configureStudio(studioOptions(settings));setPrompts([]);explain('');openStudio(true)}}>✧ Create images</button></div></div>
+ <div className="line filters"><nav>{['All','Pending','Too small','Review','Ready'].map(s=><button key={s} aria-pressed={filter===s} onClick={()=>setFilter(s)}>{s} <em>{s==='All'?rows.length:rows.filter(r=>status(r)===s).length}</em></button>)}</nav>
+ <input type="search" aria-label="Search library" placeholder="Search files, titles or keywords" value={query} onChange={e=>search(e.target.value)}/></div>
+ <section className={settings.density}>
+ <div className="bar"><nav>{['Table','Gallery','Cards'].map((v,i)=><button key={v} aria-pressed={view===v} onClick={()=>switchTo(v)}>{['☷','▦','▤'][i]} {v}</button>)}</nav>
+ <button disabled={busy||!ready.length} onClick={()=>setSelected(ready.map(r=>r.id))}>Select ready</button>
+ <button disabled={busy||!selected.length} onClick={()=>setSelected([])}>Clear ({selected.length})</button>
+ <button disabled={busy||!chosen.length} onClick={()=>startNames(chosen)}>Rename selected</button>
+ <span className="space"/>
+ <button disabled={busy||!rows.length} onClick={()=>model.trim()?processSelected('cloud'):edit(true)}>✧ {model.trim()?'Analyze':'Set up AI'}</button>
+ <button disabled={busy||!chosen.some(r=>r.width*r.height<target*1e6)} onClick={()=>processSelected('upscale')}>Upscale · {target} MP</button>
+ <button disabled={blocked} onClick={()=>processSelected('sftp')}>SFTP + CSV</button>
+ <button className="primary" disabled={blocked} onClick={()=>processSelected('export')}>Export ZIP + CSV</button></div>
+ <div role="status">{running&&<button onClick={()=>{stop.current=true;note('Stopping after current image…')}}>Stop after current image</button>}{lastIds.length>0&&<button disabled={busy} className="lastNames" onClick={()=>startNames(rows.filter(r=>lastIds.includes(r.id)))}>Rename imported ({lastIds.length})</button>}{message||'Drop images, ZIP or CSV files here. Click a field to edit or ↻ to request a suggestion.'}</div>
+ {view==='Table'?<div className="scroll"><table><thead><tr><th><input aria-label="Select visible" type="checkbox" checked={all} disabled={busy||!visible.length} onChange={()=>setSelected(all?selected.filter(id=>!visible.some(r=>r.id===id)):[...new Set([...selected,...visible.map(r=>r.id)])])}/></th>
    {['Image','Filename','Status','Size','Title','Keywords','Category'].map(h=><th key={h}>{h}</th>)}</tr></thead>
-   <tbody>{visible.map(r=><tr key={r.id}><td><input type="checkbox" aria-label={r.name} disabled={busy} checked={selected.includes(r.id)} onChange={e=>setSelected(e.target.checked?[...selected,r.id]:selected.filter(id=>id!==r.id))}/></td>
-   <td><img loading="lazy" alt="" src={preview(r.id)}/></td><td>{r.name}</td><td><b data-ready={status(r)==='Ready'}>{status(r)}</b><small>{r.issue}</small></td>
-   <td>{r.width}×{r.height}<small>{(r.width*r.height/1e6).toFixed(2)} MP</small></td><td>{r.title}</td><td>{r.keywords}</td><td>{r.category}</td></tr>)}</tbody></table></div>
-   {!visible.length&&<p>{rows.length?'No matching images':'Import JPEG, opaque PNG or WebP images to begin.'}</p>}
-  </section>
+   <tbody>{visible.map(r=><tr key={r.id} className={selected.includes(r.id)?"picked":""}><td>{selectBox(r)}</td>
+   <td>{picture(r)}</td><td>{name(r)}</td><td><b data-ready={status(r)==='Ready'}>{status(r)}</b><small>{r.issue||r.metadataSource?.toUpperCase()}</small></td>
+   <td>{r.width}×{r.height}<small>{(r.width*r.height/1e6).toFixed(2)} MP</small></td><td>{cell(r,'title')}</td><td>{cell(r,'keywords')}</td><td>{cell(r,'category')}</td></tr>)}</tbody></table></div>
+:<div className={view}>{visible.map(r=><article key={r.id} className={selected.includes(r.id)?'picked':''}>
+ {picture(r)}<div><div className="line">{selectBox(r)}<b data-ready={status(r)==='Ready'}>{status(r)}</b><small>{r.metadataSource?.toUpperCase()}</small></div>
+ {name(r)}<small>{r.width} × {r.height} · {(r.width*r.height/1e6).toFixed(1)} MP</small>
+ <small>{categoryName(r.category)}</small>{view==='Cards'&&<><h3>{r.title||r.issue}</h3><TagPreview key={r.keywords} text={r.keywords||''}/></>}</div>
+ </article>)}</div>}
+ {!visible.length&&<div className="empty"><h2>{rows.length?'No matches':'Your library is empty'}</h2><p>{rows.length?'Change the filter or search term.':'Import JPEG, PNG, WebP, ZIP or CSV files to get started.'}</p></div>}
+ </section></div>
+ {rename.length>0&&<Modal title="Export filenames" close={()=>{if(!busy)propose([])}}>
+ <p>Review {rename.length} JPEG names for ZIP, SFTP and CSV. Original files and metadata stay unchanged.</p>
+ <div className="editActions">
+ <button disabled={busy} onClick={()=>propose(rename.map(({row})=>({row,text:row.title||row.original||row.name})))}>Use titles</button>
+ <button disabled={busy} onClick={suggestNames}>✧ Suggest with AI</button>
+ {busy&&<button onClick={()=>{stop.current=true}}>Stop after this file</button>}</div>
+ <div aria-live="polite">{progress}</div>
+ <div className="renames">{rename.map(({row,text},i)=><div className="rename" key={row.id}>
+ <img loading="lazy" alt="" src={preview(row.id)}/>
+ <label>{row.original||row.name}<small>Current · {row.exportName||row.name}</small>
+ <input disabled={busy} maxLength={512} aria-label={'New filename '+(i+1)} value={text} onChange={e=>propose(rename.map((v,j)=>j===i?{row,text:e.target.value}:v))}/>
+ <strong>{proposed[i]||'Use English letters or numbers'}</strong></label></div>)}</div>
+ <footer><button disabled={busy} onClick={()=>propose([])}>Cancel</button><button disabled={busy||proposed.some(n=>!n)} className="primary" onClick={saveNames}>Apply names</button></footer>
+ </Modal>}
+ {editing&&<SettingsPanel check={check} reportCheck={reportCheck} settings={settings} keysSet={keysSet} persist={async v=>{await persist(v);switchTo('');note('Settings saved')}} close={()=>edit(false)}/>}
+ {studio&&<Modal title="Create images" close={()=>{if(!planning)openStudio(false)}}>
+ <fieldset className="studio" disabled={planning}>
+ <div className="studioGroup briefGroup">
+ <Inspiration call={request} stock={keysSet.includes('ADOBE_STOCK_KEY')} writer={writer} writerModel={writerModel} apply={text=>{setBrief(old=>[old,text].filter(Boolean).join('\n').slice(0,3000));setPrompts([]);explain('')}}/>
+ <label>Brief or topic · optional<textarea autoFocus rows={3} maxLength={3000} placeholder="Leave blank for suggested stock topics, or describe a creative direction…" value={brief} onChange={e=>{setBrief(e.target.value);setPrompts([])}}/></label>
+ </div>
+ <Preferences vision={provider} value={options} update={v=>{configureStudio(v);if((['ideas','variants','ratio','style','avoid','audience'] as const).some(k=>v[k]!==options[k]))setPrompts([])}}/>
+ <div className="studioGroup batchGroup">
+ <label><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Save these preferences as defaults</label>
+ <div className="summary"><strong>{ideas} × {variants} = {total} images</strong>
+ <small>Prompts · {writer} / {writerModel||'Choose model'} {needsPlan?'· automatic':prompts.length?'· reviewed below':'· direct prompt'}</small>
+ <small>Images · {generator} / {imageModel||'Choose an image provider'} · {generator==='OpenAI'?openSize(ratio,resolution):resolution}</small>
+ {autoMeta&&<small>Analysis · {provider} / {model||'Choose model'} · {size}px previews</small>}
+ {autoScale&&<small>Below {target} MP · full images to Vertex Imagen in {region}</small>}
+ {variants>1&&<small>Review variations for meaningful differences before submission. Avoid near duplicates.</small>}
+ <small>API charges may apply for planning, generation, analysis and upscaling. Topic ideas are AI suggestions without live sales data.</small></div>
+ {!validCount&&<div role="alert">Choose up to 100 images per batch.</div>}
+ {(!canCreate||!canPlan)&&<button onClick={()=>{openStudio(false);edit(true)}}>Set up models and credentials</button>}
+ <button disabled={!validCount||!canPlan} onClick={previewPlan}>{planning?'Planning…':prompts.length?'Suggest new prompts':'Preview suggested topics & prompts'}</button>
+ </div>
+ {prompts.map((p,i)=><label key={i}>{i+1}. {p.topic}<small>{p.reason}</small><textarea rows={3} maxLength={4000} value={p.text} onChange={e=>setPrompts(prompts.map((q,j)=>i===j?{...q,text:e.target.value}:q))}/></label>)}
+ {problem&&<div role="alert">{problem}</div>}
+ </fieldset>
+ <footer><button disabled={planning} onClick={()=>openStudio(false)}>Cancel</button><button className="primary" disabled={planning||!validCount||!canCreate||prompts.some(p=>!p.text.trim())} onClick={()=>{openStudio(false);createBatch()}}>{needsPlan?'Plan & create':'Create'} {total} {total===1?'image':'images'}</button></footer>
+ </Modal>}
+ {prompt&&<Modal title="Confirm action" close={()=>prompt.finish(false)}><p>{prompt.text}</p><footer><button onClick={()=>prompt.finish(false)}>Cancel</button><button className="primary" onClick={()=>prompt.finish(true)}>Continue</button></footer></Modal>}
+ {detail&&<Modal title="Image details" close={()=>{if(!busy){changeDraft(null);inspect(null)}}}><div className="detailLayout"><img className="large" src={api+"?full="+detail.id} alt=""/><div><h3>{detail.title||detail.original||detail.name}</h3>
+ <p>{detail.width} × {detail.height} · {detail.metadataSource||status(detail)}</p>
+ {(['title','keywords','category'] as Field[]).map(k=><div key={k}><small>{k.toUpperCase()}</small>{cell(detail,k,true)}</div>)}
+ <small>Original</small>{detail.original||'—'}<small>Export filename</small>{detail.exportName||detail.name}<small>Releases</small>{detail.releases||'—'}
+ </div></div>
+ <footer>{selectBox(detail)} Select image<button disabled={busy} onClick={()=>{changeDraft(null);inspect(null)}}>Done</button></footer></Modal>}
+ {tagRow&&draft&&<TagEditor row={tagRow} rows={rows} draft={draft} busy={busy}
+  change={text=>changeDraft({...draft,text,error:''})} save={text=>saveField(tagRow,text)}
+  close={()=>{if(!busy)changeDraft(null)}} regenerate={()=>begin(tagRow,'keywords',true)}/>}
  </main>
 }

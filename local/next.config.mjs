@@ -1,1 +1,1 @@
-export default {serverExternalPackages:['sharp','yauzl','yazl'],devIndicators:false}
+export default {serverExternalPackages:['sharp','yauzl','yazl','ssh2','google-auth-library'],devIndicators:false,outputFileTracingRoot:import.meta.dirname}
