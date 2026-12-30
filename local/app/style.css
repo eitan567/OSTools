@@ -261,3 +261,17 @@ dialog .options{max-height:min(180px,36dvh)}
   .modalBody{overflow:visible}
   .detailLayout .large{position:static;max-height:80dvh}
 }
+
+.aboutBadge,.entry form button.aboutBadge,.desk .titlebar button.aboutBadge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--edge);border-radius:6px;padding:5px 9px;font-size:12px;font-weight:400;line-height:16px;background:var(--soft);color:var(--accent);white-space:nowrap}
+.entry form button.aboutBadge{align-self:center;margin:14px auto 0}
+.aboutLayer dialog{width:min(400px,94vw)}
+.aboutBody .appSignature{display:flex;align-items:center;gap:12px;color:var(--accent);padding-top:6px}
+.appSignature strong{font-size:20px;letter-spacing:-.5px}
+.appSignature small{margin:0}
+.aboutBody dl{margin:0}
+.aboutBody dl div{border-top:1px solid var(--edge);display:flex;justify-content:space-between;padding:10px 0;gap:12px}
+.aboutBody dt{color:var(--muted)}
+.aboutBody dd{margin:0;font-weight:600;text-align:right}
+
+header>.brand{margin-right:4px}header .aboutBadge{margin-right:auto}
+@media(max-width:760px){header .aboutBadge{padding:4px 6px}header{row-gap:7px}}

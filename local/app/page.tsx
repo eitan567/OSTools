@@ -1,4 +1,6 @@
 'use client'
+import {createPortal} from 'react-dom'
+import manifest from '../package.json'
 import {Inspiration} from './Inspiration'
 import {resolveImage,imageChoices,imageProviders,openSize} from './image-models.mjs'
 import {uniqueNames} from './names'
@@ -9,6 +11,31 @@ const labels:Settings={'gemini-nano-banana-3':'Nano Banana 3','gpt-image-2.6-sun
 const googleModels=['gemini-3.8-flash','gemini-3.5-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-4-argon']
 const defaults={vertexAuth:'OAuth token',provider:'Vertex',size:'1024',target:'4',view:'Auto',density:'Comfortable',SFTP_PORT:'22',SFTP_DIR:'.',GOOGLE_CLOUD_LOCATION:'global'}
 const api='/api/batch'
+const version=manifest.version
+function About({edition}:{edition:string}){
+ const [open,toggle]=useState(false)
+ const close=()=>toggle(false)
+ return <>
+  <button className="aboutBadge" type="button" aria-label={'About OSTools · '+edition+' v'+version} aria-haspopup="dialog" title="About OSTools" onClick={()=>toggle(true)}>
+   <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden><circle cx="10" cy="10" r="8"/><path d="M10 9v5M10 5.5v1.8"/></svg>
+   <strong>{edition}</strong> v{version}
+  </button>
+  {open&&createPortal(<div className="aboutLayer"><Modal title="About OSTools" close={close}>
+   <div className="aboutBody">
+    <div className="appSignature"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden><path d="M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5"/><circle cx="16" cy="8.5" r="1"/></svg>
+    <div><strong>OSTools</strong><small>Image workspace</small></div></div>
+    <p>Organize images, edit metadata and prepare upload packages.</p>
+    <dl>
+     <div><dt>Edition</dt><dd>{edition==='Web'?'Web':'Desktop · '+edition}</dd></div>
+     <div><dt>Version</dt><dd>{version}</dd></div>
+     <div><dt>Storage</dt><dd>Local SQLite</dd></div>
+    </dl>
+   </div>
+   <footer><button type="button" className="primary" onClick={close}>Done</button></footer>
+  </Modal></div>,document.body)}
+ </>
+}
+
 function Brand(){return <strong className="brand"><i/>OSTools</strong>}
 function Choice({value,options,change,label}:{value:string,options:string[],change:(s:string)=>void,label:string}){
  const [open,toggle]=useState(false)
@@ -55,6 +82,7 @@ async function session(body?:object){
  return data
 }
 export default function Page(){
+ const [edition,setEdition]=useState('Web')
  const [state,set]=useState<'loading'|'login'|'create'|'active'>('loading')
  const [error,warn]=useState(''),[saving,save]=useState(false)
  const [settings,update]=useState<Settings>({}),[keys,configure]=useState<string[]>([])
@@ -65,11 +93,14 @@ export default function Page(){
  }
  async function load(){
   const d=await session()
+  const label=d.edition||'Web'
+  setEdition(label)
+  document.title='OSTools · '+label+' v'+version
   if(d.active)apply(d)
   set(d.active?'active':d.exists?'login':'create')
  }
  useEffect(()=>{load().catch(()=>warn('Unable to connect. Reload to retry.'))},[])
- if(state==='active')return <Workspace settings={settings} keysSet={keys} persist={async settings=>apply(await session({action:'save',settings}))} logout={async()=>{await session({action:'logout'});location.reload()}}/>
+ if(state==='active')return <Workspace edition={edition} settings={settings} keysSet={keys} persist={async settings=>apply(await session({action:'save',settings}))} logout={async()=>{await session({action:'logout'});location.reload()}}/>
  const create=state==='create'
  return <main className="entry"><div className="scene"><Brand/><div className="frame"><i/><i/><i/><i/></div><div className="caption">OSTOOLS &nbsp; / &nbsp; IMAGE WORKSPACE</div></div>
  <form noValidate onSubmit={async e=>{
@@ -84,7 +115,7 @@ export default function Page(){
  <label>Password<input name="password" type="password" placeholder={create?'At least 10 characters':'Enter password'} autoComplete={create?'new-password':'current-password'}/></label>
  {create&&<label>Confirm password<input name="repeat" type="password" autoComplete="new-password"/></label>}
  <button className="primary" disabled={saving}>{create?'Create workspace password':'Sign in'} →</button></>}
- <p role="alert">{error}</p></form></main>
+ <p role="alert">{error}</p>{state!=='loading'&&<About edition={edition}/>}</form></main>
 }
 type PlanItem={topic:string,reason:string,text:string}
 function studioOptions(settings:Settings){
@@ -291,7 +322,7 @@ function TagEditor({row,rows,draft,change,save,close,regenerate,busy}:{
  </Modal>
 }
 
-function Workspace({settings,keysSet,persist,logout}:{settings:Settings,keysSet:string[],persist:(s:Settings)=>Promise<void>,logout:()=>void}){
+function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,settings:Settings,keysSet:string[],persist:(s:Settings)=>Promise<void>,logout:()=>void}){
  const [rows,setRows]=useState<Row[]>([]),[selected,setSelected]=useState<string[]>([]),[filter,setFilter]=useState('All')
  const [message,note]=useState(''),[busy,setBusy]=useState(false)
  const {provider,model}=settings,target=Number(settings.target),size=Number(settings.size)
@@ -553,7 +584,7 @@ function Workspace({settings,keysSet,persist,logout}:{settings:Settings,keysSet:
  }
  const name=(r:Row)=><button className="filename" onClick={()=>inspect(r)}>{r.exportName||r.original||r.name}{r.exportName&&<small>Original · {r.original||r.name}</small>}</button>
  return <main onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy&&!editing&&!detail&&!studio)run([...e.dataTransfer.files])}}>
- <header><Brand/><span className="local">● Local workspace</span>{check&&<span className="testBadge" data-result={check.ok?'pass':'fail'}>{check.ok?check.message:'AI test failed'}</span>}<button disabled={busy} onClick={()=>edit(true)}>⚙ Settings</button><button disabled={busy} onClick={logout}>Sign out</button></header>
+ <header><Brand/><About edition={edition}/>{check&&<span className="testBadge" data-result={check.ok?'pass':'fail'}>{check.ok?check.message:'AI test failed'}</span>}<button disabled={busy} onClick={()=>edit(true)}>⚙ Settings</button><button disabled={busy} onClick={logout}>Sign out</button></header>
  <div className="wrap">
  <div className="line"><div><small>WORKSPACE / ASSETS</small><h1>Image library</h1></div>
  <input hidden multiple ref={picker} type="file" accept=".jpg,.jpeg,.png,.webp,.zip,.csv" onChange={e=>{run(Array.from(e.target.files||[]));e.target.value=''}}/>
