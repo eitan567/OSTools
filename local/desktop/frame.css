@@ -26,7 +26,7 @@ html body .desk .titlebar>button:not(.tool){display:inline-flex}
 html body #startup .st-head{position:relative;z-index:1}
 html body .entry{padding-top:calc(var(--ost-caption-height) + 15px)}
 html body .entry:before{content:"OSTools";position:fixed;top:0;left:0;right:0;background:#11151b;color:#dbe6f7;height:var(--ost-caption-height);font:600 14px/var(--ost-caption-height) 'Segoe UI',sans-serif;padding-left:16px;text-align:left;-webkit-app-region:drag;app-region:drag}
-#ost-caption{position:fixed;z-index:2147483646;top:0;right:0;height:var(--ost-caption-height);display:flex;align-items:stretch}
+#ost-caption{position:fixed;z-index:2147483646;top:0;inset-inline-end:0;height:var(--ost-caption-height);display:flex;align-items:stretch}
 #ost-caption button{display:grid;place-items:center;width:46px;height:100%;border-radius:0;background:#11151b;border:0;padding:0;color:#e1e5ed;font:10px 'Segoe Fluent Icons','Segoe MDL2 Assets';cursor:default}
 #ost-caption button{border-bottom:1px solid #2b3039;box-sizing:border-box;transition:none;appearance:none;user-select:none;touch-action:manipulation}
 #ost-caption button[data-hot]{background:#525964}
@@ -61,10 +61,26 @@ body:has(.entry):not(:has(#startup)) #ost-login-title{display:block;position:fix
  html body .desk .titlebar>label{width:calc(100vw - 250px)}
 }
 
-#ost-caption{direction:ltr}
+#ost-caption{direction:inherit}
 
 html body:has(#ost-caption) :is(.desk .titlebar,#startup .st-head){
- -webkit-app-region:no-drag;app-region:no-drag;margin-right:var(--ost-caption-width);padding-right:8px
+ -webkit-app-region:no-drag;app-region:no-drag;margin-inline-end:var(--ost-caption-width);padding-inline:8px
 }
-html body:has(#ost-caption) .desk .titlebar>label{left:50%}
+@media(min-width:761px){
+ html body:has(#ost-caption) .desk .titlebar>label{left:50%}
+}
+@media(max-width:760px){
+ html body:has(#ost-caption) .desk .titlebar>label{inset-inline-start:auto;inset-inline-end:calc(var(--ost-caption-width) + 10px)}
+}
+html[dir=rtl] body:has(#ost-caption) .desk .titlebar>strong{margin-right:2px;margin-left:15px}
+html[dir=rtl] body:has(#ost-caption) #ost-login-title{inset:0 0 auto var(--ost-caption-width)}
+html[dir=rtl] body:has(#ost-caption) .entry:before{text-align:right;padding-inline:16px}
 html[dir=rtl] body .desk .titlebar label+.tool{margin-left:0;margin-right:auto}
+
+/* Keep English asset data and its trailing action together inside RTL panels. */
+html[dir=rtl] .shell .meta{direction:ltr;unicode-bidi:isolate;text-align:left}
+html[dir=rtl] .shell .meta .value{justify-content:flex-start;text-align:left}
+html[dir=rtl] .desk .inspector :is(strong,details>bdi[dir=ltr]){
+ display:block;direction:ltr;text-align:left;unicode-bidi:isolate;overflow-wrap:anywhere
+}
+html[dir=rtl] .desk .inspector>small{display:block;text-align:left}
