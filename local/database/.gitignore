@@ -1,0 +1,4 @@
+*.sqlite3*
+!empty.sqlite3
+*.db*
+*.dpapi
