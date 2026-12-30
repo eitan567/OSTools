@@ -67,9 +67,9 @@ function Choice({value,options,change,label}:{value:string,options:string[],chan
   window.addEventListener('resize',place)
   return ()=>window.removeEventListener('resize',place)
  },[open])
- return <div className="choice" data-technical={/provider|model|ratio|resolution|location/i.test(label)} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();toggle(false)}}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))toggle(false)}}>
- <button type="button" aria-label={label} aria-expanded={open} onClick={()=>toggle(!open)}>{labels[value]||tr(value)}<span>⌄</span></button>
- {open&&<div className="options" ref={menu}>{options.map(s=><button type="button" key={s} aria-pressed={s===value} onClick={()=>{change(s);toggle(false)}}>{labels[s]||tr(s)}</button>)}</div>}</div>
+ return <div className="choice" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();toggle(false)}}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))toggle(false)}}>
+ <button type="button" aria-label={tr(label)} aria-expanded={open} onClick={()=>toggle(!open)}><bdi>{labels[value]||tr(value)}</bdi></button>
+ {open&&<div className="options" ref={menu}>{options.map(s=><button type="button" key={s} aria-pressed={s===value} onClick={()=>{change(s);toggle(false)}}><bdi>{labels[s]||tr(s)}</bdi></button>)}</div>}</div>
 }
 function Modal({title,close,children}:{title:string,close:()=>void,children:React.ReactNode}){
  const ref=useRef<HTMLDialogElement>(null)
@@ -139,9 +139,9 @@ function useCatalog(provider:string,enabled:boolean,version=0){
   let live=true
   setList([]);setInfo('')
   if(!enabled||['Custom','Vertex','VertexExpress'].includes(provider))return
-  setInfo('Loading models…')
+  setInfo(tr('Loading models…'))
   request({action:'catalog',provider}).then(r=>r.json()).then((ids:string[])=>{
-   if(live){setList(ids);setInfo(provider==='Fal'?'Compatible fal.ai catalog · generation access not tested':'Provider catalog · '+ids.length+' models · access may vary')}
+   if(live){setList(ids);setInfo(provider==='Fal'?tr('Compatible fal.ai catalog · generation access not tested'):tr('Provider catalog')+' · '+ids.length+' '+tr('models · access may vary'))}
   }).catch(e=>{if(live)setInfo(e.message)})
   return ()=>{live=false}
  },[provider,enabled,version])
@@ -155,7 +155,7 @@ function Preferences({value:v,update,side}:{side?:"left"|"right",value:Options,u
  return <>
  {side!=='right'&&<div className="studioGroup">
  <div className="pair">{pick('ideas','Topics',nums)}{pick('variants','Variations per topic',nums.slice(0,10))}</div>
- {!side&&<> <details><summary>{tr("Creative preferences ·")} {v.ratio} · {v.resolution}</summary>
+ {!side&&<> <details><summary>{tr("Creative preferences ·")} <bdi dir="ltr">{v.ratio} · {v.resolution}</bdi></summary>
  {text('audience','Audience & intended use','Travel campaigns, web banners')}
  {text('style','Style & composition','Natural light, space for headlines')}
  {text('avoid','Exclude','People, text, busy backgrounds')}
@@ -171,6 +171,7 @@ function Preferences({value:v,update,side}:{side?:"left"|"right",value:Options,u
  <div className="pair">{pick('ratio','Aspect ratio',['4:3','3:4','1:1','16:9','9:16','3:2','2:3'])}{pick('resolution','Resolution',['1K','2K','4K'])}</div>
 
 </>}
+ {!side&&<strong>{tr('Automatic actions')}</strong>}
  {toggle('autoMeta','Analyze previews, add metadata and name files')}
  {toggle('autoScale','Upscale undersized images via Vertex Imagen')}
  {toggle('autoZip','Download ZIP + CSV when all images are ready')}
@@ -244,7 +245,7 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  const [s,set]=useState(settings),[tab,show]=useState(initial),[err,warn]=useState(''),[busy,wait]=useState(false)
  const [dirty,mark]=useState(false)
  const change=(k:string,v:string)=>{mark(true);set(old=>({...old,...(k==='provider'&&v!==old.provider?{model:''}:{}),[k]:v}))}
- const field=(k:string,name:string,secret=false)=><label>{tr(name)}<input type={secret?'password':'text'} autoComplete={secret?'new-password':'off'} value={s[k]||''} placeholder={keysSet.includes(k)?'Configured · leave blank to keep':''} onChange={e=>change(k,e.target.value)}/></label>
+ const field=(k:string,name:string,secret=false)=><label>{tr(name)}<input type={secret?'password':'text'} autoComplete={secret?'new-password':'off'} value={s[k]||''} placeholder={keysSet.includes(k)?tr('Configured · leave blank to keep'):''} onChange={e=>change(k,e.target.value)}/></label>
  const choice=(k:string,name:string,options:string[])=><div className="field">{tr(name)}<Choice label={name} value={s[k]} options={options} change={v=>change(k,v)}/></div>
  const browserAuth=s.provider==='Vertex'&&s.vertexAuth==='Google account'
  const [connecting,connect]=useState(false)
@@ -274,7 +275,7 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  const [signedIn,setSignedIn]=useState(false)
  return <Modal title={tr("Settings")} close={()=>{if(!busy)close()}}>
  <nav>{settingsSections.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>show(t)}>{tr(t)}</button>)}</nav>
- <fieldset disabled={busy} className="fields">{tab==='Etsy'?<>{field('ETSY_KEY','Etsy keystring',true)}{field('ETSY_SECRET','Shared secret',true)}{field('ETSY_CALLBACK','Registered HTTPS redirect URL')}<small>{tr("Save first. Select designs → Etsy products → Etsy shops to authorize each account.")}</small></>:tab==='Workspace'?<>
+ <fieldset disabled={busy} className="fields" data-section={tab}>{tab==='Etsy'?<>{field('ETSY_KEY','Etsy keystring',true)}{field('ETSY_SECRET','Shared secret',true)}{field('ETSY_CALLBACK','Registered HTTPS redirect URL')}<small>{tr("Save first. Select designs → Etsy products → Etsy shops to authorize each account.")}</small></>:tab==='Workspace'?<>
  {choice('language','Language',['en','he'])}
  {choice('view','Default view',['Auto','Table','Gallery','Cards'])}
  {choice('density','Table spacing',['Comfortable','Compact'])}
@@ -282,17 +283,11 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  <p>{tr("Auto uses a table on desktop and cards on small screens. The size threshold determines export readiness.")}</p>
  </>:tab==='Creation'?<div className="studio">
  <Preferences value={studioOptions(s)} update={v=>change('studioDefaults',JSON.stringify(v))}/>
- {field('ADOBE_STOCK_KEY','Adobe Stock API key · optional previews',true)}
+ <details className="stockPreview"><summary>{tr('Preview examples')}</summary>
+ {field('ADOBE_STOCK_KEY','Adobe Stock API key · optional previews',true)}</details>
  </div>:tab==='AI models'?<>
  <h3>{tr('Vision & metadata')}</h3>
  {choice('provider','Provider',providers)}
- {catalog.info&&<small>{catalog.info}</small>}
- {s.provider!=='Custom'&&!s.provider.startsWith('Vertex')&&<button disabled={!s[credential]&&!keysSet.includes(credential)} onClick={async()=>{
-  wait(true);warn('')
-  try{await persist(s);set(old=>({...old,[credential]:''}));reload(i=>i+1);reportCheck(null)}catch(e){warn((e as Error).message)}finally{wait(false)}
- }}>{tr("Save & load models")}</button>}
- {!!models.length&&<div className="field">{tr("Vision models")}<Choice label="Vision models" options={models} value={models.includes(s.model)?s.model:'Choose model'} change={v=>change('model',v)}/></div>}
- {field('model','Vision model ID')}
  {s.provider==='Vertex'&&choice('vertexAuth','Authentication',['Google account','OAuth token','Service account JSON'])}
  {s.provider==='Vertex'&&<>{field('GOOGLE_CLOUD_PROJECT','Project ID')}{field('GOOGLE_CLOUD_LOCATION','Location')}</>}
  {s.provider==='Custom'&&field('CUSTOM_BASE_URL','HTTPS base URL')}
@@ -310,9 +305,20 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
   }catch{warn('Choose a valid Google service account JSON key.')}
  }}/>
  <small>{s[credential]?'Key selected':keysSet.includes(credential)?'Key configured':'Encrypted locally when saved'}</small></label>:field(credential,s.provider==='Vertex'?'Access token':'API key',true)}
+ <div className="catalogActions">
+ {s.provider!=='Custom'&&!s.provider.startsWith('Vertex')&&<button disabled={!s[credential]&&!keysSet.includes(credential)} onClick={async()=>{
+  wait(true);warn('')
+  try{await persist(s);set(old=>({...old,[credential]:''}));reload(i=>i+1);reportCheck(null)}catch(e){warn((e as Error).message)}finally{wait(false)}
+ }}>{tr("Save & load models")}</button>}
+ {catalog.info&&<small role="status">{catalog.info}</small>}
+ </div>
+ <div className="visionFields">
+ {!!models.length&&<div className="field">{tr("Vision models")}<Choice label="Vision models" options={models} value={models.includes(s.model)?s.model:'Choose model'} change={v=>change('model',v)}/></div>}
+ {field('model','Vision model ID')}
  {choice('size','Preview long edge (px)',['640','1024','1536'])}
+ </div>
  <div className="testPanel">
- <strong aria-live="polite" data-result={busy||dirty||!check?'unknown':check.ok?'pass':'fail'}>{connecting?'Finish Google sign-in in your browser…':busy?'Testing…':missing.length?'Missing '+missing.join(', '):dirty?'Changes not tested':check?.message||'Not tested in this session'}</strong>
+ <strong aria-live="polite" data-result={busy||dirty||!check?'unknown':check.ok?'pass':'fail'}>{connecting?'Finish Google sign-in in your browser…':busy?tr('Testing…'):missing.length?'Missing '+missing.join(', '):dirty?tr('Changes not tested'):check?.message||tr('Not tested in this session')}</strong>
  {s.provider==='Vertex'&&<small>{tr("Model availability depends on your project and location. You can also type a model ID. For a Vertex Express API key choose Vertex AI Express.")}</small>}
  {browserAuth&&<small>{signedIn?'Google sign-in completed. Test the model separately.':'Sign-in saves settings and opens Google. No model call is made.'}</small>}
  <small>{tr("Testing sends one synthetic 128 × 128 image. Usage beyond eligible credits may be billed. No library files are sent.")}</small>

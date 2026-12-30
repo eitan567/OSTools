@@ -13,7 +13,7 @@
 .desk .titlebar strong{gap:8px;font-size:14px;margin-right:16px;letter-spacing:-.35px}
 .desk .titlebar strong svg{color:#72c7ff;width:23px;height:23px}
 .desk .titlebar label{position:absolute;left:50%;transform:translateX(-50%);width:33vw;background:#222833;border:1px solid #3c4450;padding:0 9px;border-radius:6px;color:#b6bfcc}
-.desk .titlebar input{flex:1;width:100%;height:26px;color:white}
+.desk .titlebar input{display:block;flex:1;min-width:0;width:100%;height:30px;line-height:normal;margin:0;padding:0 5px;appearance:none;border:0;color:white}
 .desk .titlebar label:focus-within{border-color:#4c9ef3}
 .desk .titlebar input:focus-visible{outline:none}
 .desk .titlebar label+.tool{margin-left:auto}
@@ -32,8 +32,6 @@
 .desk .props .sash{left:-2px}
 .desk .sash:hover,.desk .sash:active{background:#368dea}
 .desk summary{cursor:pointer;list-style:none;background:#222935;font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.7px;padding:5px 8px;user-select:none}
-.desk summary:before{content:'›';display:inline-block;margin:0 8px 0 3px;font-size:17px;line-height:10px}
-.desk details[open]>summary:before{transform:rotate(90deg)}
 .desk .explorer details button{width:100%;justify-content:flex-start;text-align:left;padding:5px 12px 5px 20px;gap:9px;border:none;border-radius:0}
 .desk .folder i{width:9px;height:9px;border:1.5px solid #8cabd4;border-radius:50%}
 .desk i[data-i="1"]{border-color:#b190ef}.desk i[data-i="2"]{border-color:#e3b86a}.desk i[data-i="3"]{border-color:#ef8986}.desk i[data-i="4"]{border-color:#60d9b7}
@@ -461,11 +459,10 @@ html[dir=rtl] .desk .foot .msg{direction:rtl}
 .desk .renderStrip button[aria-pressed=true]{border-color:#65b4ff}
 .renderStrip img{display:block;width:70px;height:50px;object-fit:cover}
 .creationResults small{overflow-wrap:anywhere}
-.desk .trailArrow,.desk summary:before{direction:ltr;unicode-bidi:isolate}
-html[dir=rtl] .desk :is(.trailArrow,.steps button),html[dir=rtl] .desk details:not([open])>summary:before{transform:scaleX(-1)}
-html[dir=rtl] .desk summary:before{margin:0 3px 0 8px}
-html[dir=rtl] .desk :is(.assetText>small,.source button,.canvas>div bdi,td:nth-child(5),.summary bdi,.creationResults,.imageScale,kbd),html[dir=rtl] .shell .choice[data-technical=true]{direction:ltr;text-align:left;unicode-bidi:isolate}
-html[dir=rtl] .shell .choice[data-technical=true] button{text-align:left}
+.desk .trailArrow{direction:ltr;unicode-bidi:isolate}
+html[dir=rtl] .desk :is(.trailArrow,.steps button){transform:scaleX(-1)}
+html[dir=rtl] .desk :is(.assetText>small,.source button,.canvas>div bdi,td:nth-child(5),.summary bdi,.creationResults,.imageScale,kbd){direction:ltr;text-align:left;unicode-bidi:isolate}
+
 html[dir=rtl] .shell textarea[dir=auto]{unicode-bidi:plaintext;text-align:start}
 html[dir=rtl] .desk .crumb strong:not([dir=ltr]){text-align:right}
 html[dir=rtl] .desk :is(.explorer,.props,.tabs>div,.tabs>button){border-right:0;border-inline-end:1px solid var(--edge)}
@@ -482,3 +479,40 @@ html[dir=rtl] .desk .steps span{unicode-bidi:isolate}
 .desk .paged :is(th,td):first-child input[type=checkbox]{display:block;margin-inline:auto}
 html[dir=rtl] .desk tr[data-current=true]{box-shadow:none}
 html[dir=rtl] .desk tr[data-current=true] td:first-child{box-shadow:inset -2px 0 #56acff}
+
+/* Keep the disclosure glyph independent of font metrics and text direction. */
+.shell :is(.desk,dialog .fields) summary{
+ display:flex;align-items:center;column-gap:4px;list-style:none;cursor:pointer
+}
+.shell :is(.desk,dialog .fields) summary::-webkit-details-marker{display:none}
+.shell :is(.desk,dialog .fields) summary::before,.shell .choice>button::after{
+ content:"";display:block;flex:0 0 16px;width:16px;height:16px;background:currentColor;opacity:.8;
+ mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m5.5 3 5 5-5 5' fill='none' stroke='black' stroke-width='1.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat
+}
+.shell :is(.desk,dialog .fields) details[open]>summary::before,.shell .choice>button::after{transform:rotate(90deg)}
+html[dir=rtl] .shell :is(.desk,dialog .fields) details:not([open])>summary::before{transform:rotate(180deg)}
+.shell .choice>button[aria-expanded=true]::after{transform:rotate(-90deg)}
+.shell .choice,.shell .choice bdi{min-width:0}
+.shell .choice button,.shell .desk .studio .choice button{
+ display:flex;align-items:center;justify-content:flex-start;text-align:start;gap:8px;width:100%
+}
+.shell .choice>button::after{margin-inline-start:auto}
+.shell .choice bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shell .choice .options button bdi{white-space:normal;overflow-wrap:anywhere}
+.shell dialog .fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px}
+.shell dialog .fields :is(.choice>button,label input:not([type=checkbox],[type=file])){min-height:38px;padding:8px 11px;margin-top:5px;font-size:13px;font-weight:400}
+.shell dialog .fields .choice{margin-top:0}
+.shell dialog .fields :is(.field,.roleFields>div,.pair>div){font-weight:600;font-size:13px;min-width:0}
+.shell dialog .fields>p{margin:0;line-height:1.5}
+.shell .fields>:is(.catalogActions,.visionFields,small){grid-column:1/-1}
+.catalogActions{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px}
+.catalogActions:empty{display:none}
+.catalogActions small{margin:0}
+.visionFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px}
+.shell dialog .fields .studioGroup label:has(input[type=checkbox]){display:flex;align-items:flex-start;gap:8px;line-height:1.45}
+.shell dialog .fields .studioGroup input[type=checkbox]{margin:2px 0;width:15px;height:15px;padding:0}
+.fields .stockPreview{grid-column:1/-1;border-block:1px solid var(--edge);padding-block:12px}
+.fields .stockPreview label{max-width:540px}
+.shell dialog .fields input:placeholder-shown::placeholder{unicode-bidi:plaintext}
+html[dir=rtl] .shell dialog .fields input[type=password]:placeholder-shown{text-align:right}
+@media(max-width:660px){.shell dialog .fields,.shell dialog .fields>.studio{grid-template-columns:minmax(0,1fr)}}
