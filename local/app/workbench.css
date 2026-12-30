@@ -474,3 +474,8 @@ html[dir=rtl] .desk .foot button:last-child{direction:ltr}
 html[dir=rtl] .desk .summary bdi{display:inline-block}
 html[dir=rtl] .desk .titlebar input:placeholder-shown{text-align:right}
 html[dir=rtl] .desk .steps span{unicode-bidi:isolate}
+
+.desk .paged :is(th,td):first-child{padding-inline:0;text-align:center;text-overflow:clip}
+.desk .paged :is(th,td):first-child input[type=checkbox]{display:block;margin-inline:auto}
+html[dir=rtl] .desk tr[data-current=true]{box-shadow:none}
+html[dir=rtl] .desk tr[data-current=true] td:first-child{box-shadow:inset -2px 0 #56acff}
