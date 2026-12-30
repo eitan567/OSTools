@@ -1,5 +1,6 @@
 'use client'
 import './workbench.css'
+import {useLibraryNavigation} from './LibraryNavigation'
 import {splash} from './splash.mjs'
 import {createPortal} from 'react-dom'
 import manifest from '../package.json'
@@ -370,7 +371,13 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const visible=rows.filter(r=>(filter==='All'||status(r)===filter)&&[r.name,r.original,r.exportName,r.title,r.keywords,categoryName(r.category)].join(' ').toLowerCase().includes(query.toLowerCase().trim()))
  const ready=rows.filter(r=>status(r)==='Ready')
  const chosen=rows.filter(r=>selected.includes(r.id))
- const all=visible.length>0&&visible.every(r=>selected.includes(r.id))
+ const [tabs,setTabs]=useState<string[]>([]),[tab,setTab]=useState(''),[cursor,focusFile]=useState('')
+ const [history,setHistory]=useState<string[]>([])
+ const find=useRef<HTMLInputElement>(null)
+ useEffect(()=>{if(message)setHistory(h=>[...h.slice(-99),message])},[message])
+ const active=rows.find(r=>r.id===tab)
+ const {shown,scope,scroller,pageKey,controls,pages}=useLibraryNavigation(visible,view,filter,query,!!active,settings.libraryNavigation,value=>persist({libraryNavigation:value}),note)
+ const all=scope.length>0&&scope.every(r=>selected.includes(r.id))
  async function run(files:File[]=[]){
   if(busy)return
   setBusy(true)
@@ -626,12 +633,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  }
  const [filesPane,setFilesPane]=useState(true),[propsPane,setPropsPane]=useState(true),[output,setOutput]=useState(false)
  const [leftWidth,setLeftWidth]=useState(208),[rightWidth,setRightWidth]=useState(280)
- const [tabs,setTabs]=useState<string[]>([]),[tab,setTab]=useState(''),[cursor,focusFile]=useState('')
- const [history,setHistory]=useState<string[]>([])
- const find=useRef<HTMLInputElement>(null)
- useEffect(()=>{if(message)setHistory(h=>[...h.slice(-99),message])},[message])
- const active=rows.find(r=>r.id===tab)
- const current=active||visible.find(r=>r.id===cursor)||visible[0]
+ const current=active||shown.find(r=>r.id===cursor)||shown[0]
  const labelOf=(r:Row)=>r.exportName||r.original||r.name
  function openFile(r:Row){setTabs(t=>t.includes(r.id)?t:[...t,r.id]);focusFile(r.id);setTab(r.id);requestAnimationFrame(()=>document.querySelector('.desk .tabs [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'}));if(mobile)setFilesPane(false)}
  function closeFile(id:string){setTabs(t=>t.filter(i=>i!==id));if(tab===id)setTab('')}
@@ -710,16 +712,24 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <button disabled={blocked} onClick={()=>processSelected('sftp')}>SFTP + CSV</button>
  <button className="primary" disabled={blocked} onClick={()=>processSelected('export')}>Export ZIP + CSV</button></div>
 
- {visible.length===0?null:view==='Table'?<div className="scroll"><table><thead><tr><th><input aria-label="Select visible" type="checkbox" checked={all} disabled={busy||!visible.length} onChange={()=>setSelected(all?selected.filter(id=>!visible.some(r=>r.id===id)):[...new Set([...selected,...visible.map(r=>r.id)])])}/></th>
+ {visible.length===0?null:view==='Table'?<div key={pageKey} ref={scroller} className="scroll"><table><thead><tr><th><input aria-label={pages?"Select page":"Select all results"} type="checkbox" checked={all} disabled={busy||!visible.length} onChange={()=>setSelected(all?selected.filter(id=>!scope.some(r=>r.id===id)):[...new Set([...selected,...scope.map(r=>r.id)])])}/></th>
    {['Image','Filename','Status','Size','Title','Keywords','Category'].map(h=><th key={h}>{h}</th>)}</tr></thead>
-   <tbody>{visible.map(r=><tr key={r.id} data-current={current?.id===r.id} onClick={()=>focusFile(r.id)} onDoubleClick={()=>openFile(r)} className={selected.includes(r.id)?"picked":""}><td>{selectBox(r)}</td>
+   <tbody>{shown.map(r=><tr key={r.id} data-current={current?.id===r.id} onClick={()=>focusFile(r.id)} onDoubleClick={()=>openFile(r)} className={selected.includes(r.id)?"picked":""}><td>{selectBox(r)}</td>
    <td>{picture(r)}</td><td>{name(r)}</td><td><b data-ready={status(r)==='Ready'}>{status(r)}</b><small>{r.issue||r.metadataSource?.toUpperCase()}</small></td>
    <td>{r.width}×{r.height}<small>{(r.width*r.height/1e6).toFixed(2)} MP</small></td><td>{cell(r,'title')}</td><td>{cell(r,'keywords')}</td><td>{cell(r,'category')}</td></tr>)}</tbody></table></div>
-:<div className={view}>{visible.map(r=><article key={r.id} data-current={current?.id===r.id} onClick={()=>focusFile(r.id)} className={selected.includes(r.id)?'picked':''}>
- {picture(r)}<div><div className="line">{selectBox(r)}<b data-ready={status(r)==='Ready'}>{status(r)}</b><small>{r.metadataSource?.toUpperCase()}</small></div>
- {name(r)}<small>{r.width} × {r.height} · {(r.width*r.height/1e6).toFixed(1)} MP</small>
- <small>{categoryName(r.category)}</small>{view==='Cards'&&<><h3>{r.title||r.issue}</h3><TagPreview key={r.keywords} text={r.keywords||''}/></>}</div>
+:<div key={pageKey} ref={scroller} className={view}>{shown.map(r=><article key={r.id} data-current={current?.id===r.id} onClick={()=>focusFile(r.id)} className={selected.includes(r.id)?'picked':''}>
+ {picture(r)}
+ <div className="assetText">
+  <div className="assetState">{selectBox(r)}<b data-ready={status(r)==='Ready'}>{status(r)}</b><small>{r.metadataSource?.toUpperCase()}</small></div>
+  <button className="filename" title={labelOf(r)} onClick={()=>openFile(r)}>{labelOf(r)}</button>
+  {view==='Cards'&&r.title&&<div className="assetTitle" title={r.title}>{r.title}</div>}
+  <div className="assetInfo"><span>{r.width} × {r.height}</span><span>{(r.width*r.height/1e6).toFixed(1)} MP</span></div>
+  <small>{categoryName(r.category)}</small>
+  {view==='Cards'&&<button className="assetTags" disabled={busy} aria-label={'Edit keywords for '+labelOf(r)} onClick={()=>begin(r,'keywords')}><TagPreview key={r.keywords} text={r.keywords||''}/></button>}
+  {r.issue&&<small className="assetIssue">{r.issue}</small>}
+ </div>
  </article>)}</div>}
+ {!!visible.length&&controls}
  {!visible.length&&<div className="welcome"><div className="art"><Glyph k="image"/></div>
  <h1>{rows.length?'No matching files':'Image workspace'}</h1>
  <p>{rows.length?'Try a different search or collection.':'Drop images, ZIP archives or CSV files here.'}</p>
@@ -731,6 +741,17 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  {icon('close','Close output',()=>setOutput(false))}</div>
  {panel==='jobs'?<TaskPanel queue={queue}/>:history.length?history.slice().reverse().map((m,i)=><div key={i}>{m}</div>):'No activity yet.'}</div>}
  </div>
+ {showRight&&<aside className="props">
+ <div className="sash" onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={e=>resizePanel('right',e)}/>
+ <div className="panelTitle">Properties{icon('close','Hide properties',()=>setPropsPane(false))}</div>
+ {current?<div className="inspector">
+ <button className="hero" onClick={()=>openFile(current)}><img src={preview(current.id)} alt="Open image"/></button>
+ <strong>{labelOf(current)}</strong><small>{current.width} × {current.height} px · {(current.width*current.height/1e6).toFixed(2)} MP</small>
+ <details open><summary>Metadata</summary>
+ {(['title','category','keywords'] as Field[]).map(k=><div key={k}><small>{k.toUpperCase()}</small>{cell(current,k,false,true)}</div>)}</details>
+ <details><summary>File info</summary><small>Original</small>{current.original||current.name}<small>Export</small>{current.exportName||current.name}<small>Source</small>{current.metadataSource||'—'}</details>
+ <button className="blue" onClick={()=>inspect(current)}>Image details</button></div>:<div className="idle"><Glyph k="image"/>Select an image to view its details and edit metadata.</div>}
+ </aside>}
  <div className="foot"><button className="queueButton" aria-pressed={output&&panel==='jobs'} onClick={()=>output&&panel==='jobs'?setOutput(false):showQueue()}>Queue · {queue.count}</button>
  <button onClick={()=>{selectPanel('log');setOutput(!output||panel!=='log')}}>❯_ {busy?'Working':'Output'}</button><span>{selected.length} selected</span><span>{ready.length} ready</span>
  <button className="msg" title={message} onClick={()=>{selectPanel('log');setOutput(true)}}>{message||'Local workspace'}</button>

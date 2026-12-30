@@ -60,7 +60,7 @@
 .desk .bar{padding:6px 10px;border-bottom:1px solid var(--edge);gap:3px;font-size:12px;max-height:22vh;overflow:auto;flex:none}
 .desk .bar nav{padding:0;background:#151920;border-radius:4px}
 .desk .bar nav button{padding:4px 7px}
-.desk .scroll,.desk .Gallery,.desk .Cards{max-height:none;overflow:auto;align-content:start}
+.desk .scroll{max-height:none;overflow:auto;align-content:start}
 .desk table{min-width:845px;font-size:12px}
 .desk td,.desk th{padding:8px 6px;border-top:0;border-bottom:1px solid #313744;color:#cbd4e0}
 .desk th,.desk th:first-child{background:#242b36;color:#acb7c7;font-weight:500}
@@ -70,8 +70,6 @@
 .desk .picture,.desk .filename,.desk .meta .value{padding:0;border:none;text-align:left;justify-content:start;white-space:normal}
 .desk .filename{display:block;color:#dbebff}
 .desk .picture img{border-radius:3px;width:70px;height:52px}
-.desk article .picture,.desk article .picture img{width:100%;height:auto}
-.desk article .picture img{aspect-ratio:1.55;object-fit:cover}
 .desk .meta,.desk .value,.desk .regen,.desk .tagPreview,.desk .editor,.desk .editor button{background:transparent;color:var(--ink)}
 .desk .meta{display:flex;align-items:flex-start;gap:5px}
 .desk .meta .value{flex:1;overflow-wrap:anywhere}
@@ -122,7 +120,6 @@ main.entry form p,main.entry form small,main.entry form label{color:#bac5d4}
 .desk .work article{border:1px solid #353c48;background:#222934;border-radius:5px}
 .desk .work article[data-current=true]{border-color:#599fea;background:#23364c}
 .desk .work article.picked{box-shadow:inset 0 -2px #529ff8}
-.desk .work .Gallery article>div{padding:8px 10px}
 .desk .editor .options,.desk .options{background:#222b38;border-color:#485564}
 .desk .editor .primary{background:#1466bc}
 .desk .editor .choice button{white-space:normal}
@@ -199,3 +196,63 @@ main.entry form p,main.entry form small,main.entry form label{color:#bac5d4}
  .desk .job{grid-template-columns:1fr 94px 50px;gap:5px}
 }
 @media(max-width:530px){.desk .foot .recentBatch{display:none}.desk .titlebar>strong svg{display:none}.desk .titlebar label{width:calc(100vw - 150px);right:42px}}
+
+/* Size each grid from the space between the two resizable panes. */
+.desk .work>section{container:library / inline-size}
+.desk .work :is(.Gallery,.Cards){
+ flex:1 1 0;min-height:0;display:grid;align-content:start;grid-auto-rows:max-content;
+ gap:12px;padding:12px;overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain;
+ grid-template-columns:repeat(auto-fill,minmax(min(204px,100%),1fr))
+}
+.desk .work .Cards{grid-template-columns:repeat(auto-fit,minmax(min(485px,100%),1fr))}
+.desk .work :is(.Gallery,.Cards) article{display:flex;flex-direction:column;min-width:0;overflow:visible;border-radius:7px}
+.desk .work .Cards article{display:grid;grid-template-columns:32% minmax(0,1fr);align-items:stretch}
+.desk .work article .picture{
+ position:relative;display:block;overflow:hidden;padding:0;margin:0;align-self:stretch;
+ width:100%;height:auto;aspect-ratio:4/3;background:#10141b;border-radius:6px 6px 0 0;cursor:zoom-in
+}
+.desk .work article .picture:hover{background:#151a22}
+.desk .work .Cards article .picture{aspect-ratio:auto;min-height:172px;border-radius:6px 0 0 6px}
+.desk .work article .picture img{position:absolute;inset:0;width:100%;height:100%;max-height:none;aspect-ratio:auto;object-fit:contain;border-radius:0}
+.desk .work article .assetText{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:12px}
+.desk .work article .assetState{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.desk .work article .assetState input,.desk .work article small{margin:0}
+.desk .work article .assetState small{font-size:10px;letter-spacing:.5px;margin-left:auto}
+.desk .work article .filename{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;display:block;width:100%;line-height:20px;font-size:13px;font-weight:600}
+.desk .work article .assetInfo{display:flex;flex-wrap:wrap;gap:2px 7px;color:#9fb0c5;font-size:12px}
+.desk .work article .assetInfo span{white-space:nowrap}
+.desk .work .Cards .assetTitle{font-size:14px;color:#f0f4fa;font-weight:500;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.desk .work article .assetTags{padding:0;display:block;text-align:left;white-space:normal}
+.desk .work article .assetTags .tagPreview{width:100%}
+.desk .work article .assetTags i{background:#41526c}
+.desk .work article .assetIssue{color:#ffb088}
+@container library (max-width:490px){
+ .desk .work :is(.Gallery,.Cards){gap:8px;padding:8px}
+ .desk .work .Gallery{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .desk .work .Cards article{display:flex}
+ .desk .work .Cards article .picture{aspect-ratio:16/9;min-height:0;border-radius:6px 6px 0 0}
+ .desk .work article .assetText{padding:9px;gap:5px}
+ .desk .work .Gallery article .assetState small{display:none}
+}
+@container library (max-width:310px){
+ .desk .work .Gallery{grid-template-columns:minmax(0,1fr)}
+}
+
+.desk .work .scroll{flex:1 1 0;min-height:0;overflow:auto}
+.desk .work .libraryNav{display:flex;flex:none;align-items:center;gap:8px;padding:5px 10px;background:#1b2029;border-top:1px solid #323946;color:#adbcd0;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.libraryNav :is(.steps,.modes){display:flex;align-items:center;gap:2px}
+.desk .libraryNav button{padding:4px 8px;border-radius:4px;font-size:12px;color:inherit;background:transparent;min-height:26px}
+.desk .libraryNav button:hover:not(:disabled){background:#343e4d;color:white}
+.desk .libraryNav button[aria-pressed=true]{background:#284871;color:#e3f2ff}
+.desk .libraryNav .steps button{font-size:18px;line-height:18px}
+.libraryNav .range{margin-left:auto}
+.libraryNav .steps span{padding:0 5px}
+@container library (max-width:540px){
+ .desk .work .libraryNav{padding:4px;gap:4px;flex-wrap:wrap}
+ .desk .libraryNav button{padding:3px 5px}
+ .libraryNav .pageSize span,.libraryNav:has(.steps) .range{display:none}
+ .libraryNav .pageSize{margin-left:auto}
+}
+@container library (max-width:350px){
+ .libraryNav .steps button:is(:first-child,:last-child){display:none}
+}
