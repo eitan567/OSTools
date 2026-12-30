@@ -16,10 +16,23 @@
  login.setAttribute('data-tauri-drag-region','')
  document.body.append(login,controls)
  function setLabel(button,title,code){
-  button.title=title
+  if(button.getAttribute("aria-label")===title)return
   button.setAttribute('aria-label',title)
   button.textContent=String.fromCharCode(code)
  }
+ let hot,timer
+ function highlight(next){
+  clearTimeout(timer)
+  if(next===hot)return
+  hot?.removeAttribute('data-hot')
+  hot=next
+  hot?.setAttribute('data-hot','')
+ }
+ function track(event){highlight(event.target.closest('button'))}
+ controls.addEventListener('pointerover',track)
+ controls.addEventListener('pointermove',track)
+ controls.addEventListener('pointerleave',()=>{timer=setTimeout(()=>highlight(null),45)})
+ window.addEventListener('blur',()=>highlight(null))
  function control(title,code,run){
   const button=document.createElement('button')
   button.type='button'

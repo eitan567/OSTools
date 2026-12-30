@@ -67,7 +67,7 @@ function Choice({value,options,change,label}:{value:string,options:string[],chan
   window.addEventListener('resize',place)
   return ()=>window.removeEventListener('resize',place)
  },[open])
- return <div className="choice" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();toggle(false)}}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))toggle(false)}}>
+ return <div className="choice" data-technical={/provider|model|ratio|resolution|location/i.test(label)} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();toggle(false)}}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))toggle(false)}}>
  <button type="button" aria-label={label} aria-expanded={open} onClick={()=>toggle(!open)}>{labels[value]||tr(value)}<span>⌄</span></button>
  {open&&<div className="options" ref={menu}>{options.map(s=><button type="button" key={s} aria-pressed={s===value} onClick={()=>{change(s);toggle(false)}}>{labels[s]||tr(s)}</button>)}</div>}</div>
 }
@@ -147,10 +147,7 @@ function useCatalog(provider:string,enabled:boolean,version=0){
  },[provider,enabled,version])
  return {list,info}
 }
-function Preferences({value:v,update,vision,side}:{side?:"left"|"right",vision:string,value:Options,update:(v:Options)=>void}){
- const resolved=resolveImage(vision,v.generator,v.imageModel)
- const fal=useCatalog('Fal',v.generator==='Fal'&&side!=='right')
- const choices=fal.list.length?imageChoices('Fal').filter(id=>fal.list.includes(id)):imageChoices(resolved.provider)
+function Preferences({value:v,update,side}:{side?:"left"|"right",value:Options,update:(v:Options)=>void}){
  const pick=(k:keyof Options,label:string,options:string[])=><div>{tr(label)}<Choice value={String(v[k])} label={label} options={options} change={x=>update({...v,[k]:x,...(k==='generator'?{imageModel:'Auto'}:{})})}/></div>
  const text=(k:keyof Options,label:string,example:string)=><label>{tr(label)}<input maxLength={400} value={String(v[k])} placeholder={example} onChange={e=>update({...v,[k]:e.target.value})}/></label>
  const toggle=(k:keyof Options,label:string)=><label><input type="checkbox" checked={!!v[k]} onChange={e=>update({...v,[k]:e.target.checked})}/> {tr(label)}</label>
@@ -165,14 +162,6 @@ function Preferences({value:v,update,vision,side}:{side?:"left"|"right",vision:s
  <div className="pair">{pick('ratio','Aspect ratio',['4:3','3:4','1:1','16:9','9:16','3:2','2:3'])}{pick('resolution','Resolution',['1K','2K','4K'])}</div>
  </details>
 </>}
- <details><summary>{tr("Prompt writer ·")} {v.writerModel||'Vision model'}</summary>
- {pick('writer','Prompt provider',['Use vision provider',...providers,...cliWriters])}
- {cliWriters.includes(v.writer)?<small>{tr("Uses the signed-in CLI and its default model for prompt planning only. Preview sends your brief to that tool. Usage limits apply.")}</small>:text('writerModel','Text model ID','Leave blank to reuse vision model ID')}
- </details>
- <details key={v.generator} open={v.generator==='Fal'}><summary>{tr("Image API ·")} {resolved.provider} · {resolved.model||'Choose provider'}</summary>
- {pick('generator','Image provider',['Auto',...imageProviders])}<small>{tr("Auto follows your vision provider. Pick a provider to lock a different image model.")}</small>
- {v.generator!=='Auto'&&pick('imageModel','Generation model',['Auto',...choices])}{v.generator==='Fal'&&<small>{fal.info}</small>}
- </details>
  </div>}
  {side!=='left'&&<div className="studioGroup">
  {side==='right'&&<>
@@ -211,6 +200,46 @@ function SettingsMenu({select,disabled}:{select:(section:string)=>void,disabled:
  {open&&<div role="menu">{settingsSections.map(section=><button role="menuitem" key={section} onClick={()=>{setOpen(false);select(section)}}>{tr(section)}</button>)}</div>}
  </div>
 }
+function modelOptions(s:Settings){
+ const {generator,imageModel,writer,writerModel}=studioOptions(s)
+ const legacy={generator,imageModel,writer,writerModel}
+ try{return {...legacy,...JSON.parse(s.modelRoles||'{}')} as typeof legacy}catch{return legacy}
+}
+function ModelRoles({s,change,keysSet,field}:{s:Settings,keysSet:string[],change:(key:string,value:string)=>void,field:(key:string,name:string,secret?:boolean)=>React.ReactNode}){
+ const options=modelOptions(s)
+ const {generator,imageModel,writer,writerModel}=options
+ const shared=generator==='Auto'
+ const previous=useRef({generator:'Fal',imageModel:'Auto'})
+ const resolved=resolveImage(s.provider,generator,shared&&imageChoices(s.provider).includes(s.model)?s.model:imageModel)
+ const separate=resolved.provider!==s.provider
+ const keyFor=(p:string)=>p==='VertexExpress'?'VERTEX_API_KEY':p==='Vertex'?(s.vertexAuth==='Service account JSON'?'VERTEX_SERVICE_JSON':'VERTEX_ACCESS_TOKEN'):p.toUpperCase()+'_API_KEY'
+ const fal=useCatalog('Fal',generator==='Fal'&&keysSet.includes('FAL_API_KEY'))
+ const choices=imageChoices(resolved.provider).filter(id=>generator!=='Fal'||!fal.list.length||fal.list.includes(id))
+ const update=(v:Partial<typeof options>)=>change('modelRoles',JSON.stringify({...options,...v}))
+ const [local,setLocal]=useState<string[]|null>(null)
+ useEffect(()=>{let live=true;request({action:'cliStatus'}).then(r=>r.json()).then(ids=>{if(live)setLocal(ids)}).catch(()=>{if(live)setLocal([])});return()=>{live=false}},[])
+ const cli=cliWriters.includes(writer)
+ return <div className="modelRoles">
+ <h3>{tr('Image generation')}</h3>
+ <div className="roleSwitch">{[true,false].map(value=><button key={String(value)} aria-pressed={shared===value} onClick={()=>{if(value===shared)return;if(value)previous.current={generator,imageModel};update(value?{generator:'Auto',imageModel:'Auto'}:previous.current)}}>{tr(value?'Use vision connection':'Separate generator')}</button>)}</div>
+ {shared?<small>{resolved.model?tr('Uses the same credentials. Image endpoint')+' · '+resolved.provider+' / '+resolved.model:tr('This provider has no supported image generator. Choose a separate generator.')}</small>:<>
+ <div className="roleFields">
+ <div>{tr('Image provider')}<Choice label="Image provider" value={generator} options={imageProviders} change={generator=>update({generator,imageModel:'Auto'})}/></div>
+ <div>{tr('Generation model')}<Choice label="Generation model" value={imageModel==='Auto'?resolved.model:imageModel} options={choices} change={imageModel=>update({imageModel})}/></div>
+ </div>
+ {separate&&(generator==='Vertex'?<small>{tr('Vertex uses the saved project and authentication.')}</small>:field(keyFor(generator),generator==='Fal'?'fal.ai API key':generator+' API key',true))}
+ {generator==='Fal'&&<small>{fal.info||tr('Save the key to load the catalog.')}</small>}
+ </>}
+ <details><summary>{tr('Advanced · Prompt writer')} · {tr(writer)}</summary>
+ <p>{tr('This step plans prompts only. It does not generate or analyze images.')}</p>
+ <Choice label="Prompt provider" value={writer} options={['Use vision provider',...providers,...cliWriters]} change={writer=>update({writer,writerModel:''})}/>
+ {cli?<small>{local===null?'…':local.includes(writer)?tr('CLI found · sign-in not verified'):tr('CLI not found on PATH. Install and sign in first.')} {tr('Uses the signed-in CLI and its default model for prompt planning only. Preview sends your brief to that tool. Usage limits apply.')}</small>:<>
+ {writer!=='Use vision provider'&&writer!==s.provider&&writer!==generator&&writer!=='Vertex'&&field(keyFor(writer),writer+' API key',true)}
+ <label>{tr('Text model ID')}<input value={writerModel} placeholder={s.model} onChange={e=>update({writerModel:e.target.value})}/></label></>}
+ </details>
+ </div>
+}
+
 function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck}:{initial:string,check:Check|null,reportCheck:(c:Check|null)=>void,settings:Settings,keysSet:string[],persist:(s:Settings)=>Promise<void>,close:()=>void}){
  const [s,set]=useState(settings),[tab,show]=useState(initial),[err,warn]=useState(''),[busy,wait]=useState(false)
  const [dirty,mark]=useState(false)
@@ -252,17 +281,10 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  {choice('target','Minimum size (MP)',['4','6','8','12','16','24'])}
  <p>{tr("Auto uses a table on desktop and cards on small screens. The size threshold determines export readiness.")}</p>
  </>:tab==='Creation'?<div className="studio">
- <button className="primary" onClick={()=>{
-  mark(true);set(old=>({...old,provider:'Gemini',model:old.provider==='Gemini'?old.model:'',studioDefaults:JSON.stringify({...studioOptions(old),generator:'Fal',imageModel:'google/nano-banana-3',writer:'Use vision provider',writerModel:'',autoMeta:true,autoScale:false})}))
- }}>{tr("Use fal.ai + Gemini")}</button>
- {field('FAL_API_KEY','fal.ai API key',true)}
- <small>{tr("Creation only · Save settings, then choose Gemini and load models in AI models.")}</small>
- <Preferences vision={s.provider} value={studioOptions(s)} update={v=>change('studioDefaults',JSON.stringify(v))}/>
- {s.provider!=='Gemini'&&field('GEMINI_API_KEY','Gemini API key',true)}
- {s.provider!=='OpenAI'&&field('OPENAI_API_KEY','OpenAI API key',true)}
- {s.provider!=='VertexExpress'&&field('VERTEX_API_KEY','Vertex Express API key',true)}
+ <Preferences value={studioOptions(s)} update={v=>change('studioDefaults',JSON.stringify(v))}/>
  {field('ADOBE_STOCK_KEY','Adobe Stock API key · optional previews',true)}
- <small>{tr("Up to 100 images per batch. Configure each provider in AI models. The selected vision model handles analysis.")}</small></div>:tab==='AI models'?<>
+ </div>:tab==='AI models'?<>
+ <h3>{tr('Vision & metadata')}</h3>
  {choice('provider','Provider',providers)}
  {catalog.info&&<small>{catalog.info}</small>}
  {s.provider!=='Custom'&&!s.provider.startsWith('Vertex')&&<button disabled={!s[credential]&&!keysSet.includes(credential)} onClick={async()=>{
@@ -297,6 +319,7 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  {browserAuth&&<button className="primary" disabled={busy||!!missing.length} onClick={()=>testModel(true)}>{tr("Sign in with Google")}</button>}{' '}
  <button disabled={busy||!!missing.length} onClick={()=>testModel()}>{tr("Save & test connection")}</button>
  </div>
+ <ModelRoles s={s} change={change} keysSet={keysSet} field={field}/>
  </>:<>
  {field('SFTP_HOST','Server')}{field('SFTP_PORT','Port')}{field('SFTP_USER','Username')}{field('SFTP_PASSWORD','Password',true)}
  {field('SFTP_DIR','Remote folder')}{field('SFTP_FINGERPRINT','Host fingerprint (SHA256:…)')}
@@ -491,6 +514,59 @@ function columnLayout(rows:Row[],compact:boolean,status:(r:Row)=>string){
   })
  }
 }
+function ImageCanvas({row,label}:{row:Row,label:string}){
+ const viewport=useRef<HTMLDivElement>(null)
+ const [zoom,scale]=useState(0)
+ const drag=useRef<{x:number,y:number,left:number,top:number,moved:boolean}|null>(null)
+ function resize(value:number,x?:number,y?:number){
+  const el=viewport.current,img=el?.querySelector('img')
+  if(!el||!img)return
+  const box=el.getBoundingClientRect(),r=img.getBoundingClientRect()
+  const px=x??box.left+box.width/2,py=y??box.top+box.height/2
+  const fx=(px-r.left)/r.width,fy=(py-r.top)/r.height
+  scale(value)
+  requestAnimationFrame(()=>{
+   const next=img.getBoundingClientRect()
+   el.scrollBy(next.left+fx*next.width-px,next.top+fy*next.height-py)
+  })
+ }
+ function step(delta:number,x?:number,y?:number){
+  const current=zoom||(viewport.current?.querySelector('img')?.clientWidth||row.width)/row.width
+  resize(Math.max(.05,Math.min(8,current*(delta>0?1.25:.8))),x,y)
+ }
+ useEffect(()=>{
+  const el=viewport.current!
+  function wheel(e:WheelEvent){if(e.deltaY){e.preventDefault();step(-e.deltaY,e.clientX,e.clientY)}}
+  el.addEventListener('wheel',wheel,{passive:false})
+  return ()=>el.removeEventListener('wheel',wheel)
+ })
+ return <section className="imageViewport">
+ <div className="imageScale"><button onClick={()=>resize(0)}>{tr('Fit')}</button><button onClick={()=>step(-1)} aria-label="Zoom out">−</button>
+ <button onClick={()=>resize(1)} title="1:1">{zoom?Math.round(zoom*100)+'%':'1:1'}</button>
+ <button onClick={()=>step(1)} aria-label="Zoom in">+</button></div>
+ <div className="panView" ref={viewport} dir="ltr" onKeyDown={e=>{if(e.key==='Escape')resize(0)}}>
+ <button aria-label={zoom?'Fit image':'Zoom image'} className={zoom?'actual':'fit'}
+ style={zoom?{width:row.width*zoom,height:row.height*zoom}:{width:'min(100%, '+row.width+'px, '+(row.width/row.height*100)+'cqh)',aspectRatio:row.width+'/'+row.height}}
+ onPointerDown={e=>{const el=viewport.current!;drag.current={x:e.clientX,y:e.clientY,left:el.scrollLeft,top:el.scrollTop,moved:false};e.currentTarget.setPointerCapture(e.pointerId)}}
+ onPointerMove={e=>{const d=drag.current;if(!d||!e.buttons||!zoom)return
+ if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>4)d.moved=true
+ if(d.moved)viewport.current!.scrollTo(d.left+d.x-e.clientX,d.top+d.y-e.clientY)}}
+ onClick={e=>{if(!drag.current?.moved||!e.detail)resize(zoom?0:1,e.detail?e.clientX:undefined,e.detail?e.clientY:undefined);drag.current=null}}>
+ <img draggable={false} src={api+'?full='+row.id} alt={label}/></button></div>
+ </section>
+}
+
+function CreationResults({rows,ids,open}:{rows:Row[],ids:string[],open:(r:Row)=>void}){
+ const [selected,select]=useState('')
+ const results=ids.map(id=>rows.find(row=>row.id===id)).filter((r):r is Row=>!!r).reverse()
+ const current=results.find(r=>r.id===selected)||results[0]
+ if(!current)return null
+ return <div className="creationResults" dir="ltr">
+ <button className="renderPreview" onClick={()=>open(current)}><img src={api+'?full='+current.id} alt={current.title||current.name}/></button>
+ <div className="renderStrip">{results.map(r=><button key={r.id} title={r.title||r.name} aria-pressed={r.id===current.id} onClick={()=>select(r.id)}><img loading="lazy" src={preview(r.id)} alt={r.title||r.name}/></button>)}</div>
+ <small>{current.width} × {current.height} · {current.title||current.name}</small></div>
+}
+
 function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,settings:Settings,keysSet:string[],persist:(s:Settings)=>Promise<void>,logout:()=>void}){
  const [products,openProducts]=useState(false),[packing,lockPack]=useState(false)
  const [rows,setRows]=useState<Row[]>([]),[selected,setSelected]=useState<string[]>([]),[filter,setFilter]=useState('All')
@@ -608,11 +684,12 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const [options,configureStudio]=useState(()=>studioOptions(settings))
  const [prompts,setPrompts]=useState<PlanItem[]>([]),[planning,waitPlan]=useState(false),[problem,explain]=useState('')
  const [remember,setRemember]=useState(false)
- const {provider:generator,model:imageModel}=resolveImage(provider,options.generator,options.imageModel)
+ const roles=modelOptions(settings)
+ const {provider:generator,model:imageModel}=resolveImage(provider,roles.generator,roles.generator==='Auto'&&imageChoices(provider).includes(model)?model:roles.imageModel)
  const {ratio,resolution,autoMeta,autoScale,autoZip}=options
  const ideas=Number(options.ideas),variants=Number(options.variants),total=ideas*variants
- const writer=options.writer==='Use vision provider'?provider:options.writer
- const writerModel=cliWriters.includes(writer)?'CLI default':options.writerModel.trim()||model.trim()
+ const writer=roles.writer==='Use vision provider'?provider:roles.writer
+ const writerModel=cliWriters.includes(writer)?'CLI default':roles.writerModel.trim()||model.trim()
  const plan={ideas,variants,brief,ratio,audience:options.audience,style:options.style,avoid:options.avoid}
  const needsPlan=!prompts.length&&(total>1||!brief.trim())
  const region=settings.GOOGLE_CLOUD_LOCATION&&settings.GOOGLE_CLOUD_LOCATION!=='global'?settings.GOOGLE_CLOUD_LOCATION:'us-central1'
@@ -653,6 +730,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
    finally{setBusy(false)}
   }
   queue.add('Create · '+generator+' / '+imageModel,total,[],async task=>{
+  setProducing(true);setRenders([])
   const created:string[]=[]
   try{
    const direct=[brief,options.style,options.audience,options.avoid&&'Exclude '+options.avoid].filter(Boolean).join('. ')
@@ -665,6 +743,8 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
     const {row,added}:{row:Row,added:boolean}=await (await request({action:'createImage',prompt:batch[i-1].text.trim(),provider:generator,model:imageModel,ratio,resolution})).json()
     if(!added)throw Error('Duplicate result. Existing image and metadata preserved.')
     created.push(row.id);last([...created])
+    setRenders(old=>[...old,row])
+    if(created.length===1)document.querySelector('.desk .composer')?.scrollTo(0,0)
     await refresh()
     if(autoMeta){
      await task.before('Analyzing preview '+progress)
@@ -689,9 +769,8 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
     if(library.filter(r=>created.includes(r.id)&&status(r)==='Ready').length!==total)throw Error('Resolve pending metadata or size warnings first.')
     await downloadBatch(created)
    }
-  }finally{await refresh().catch(()=>{})}
+  }finally{setProducing(false);await refresh().catch(()=>{})}
   })
-  showQueue()
  }
  const [draft,changeDraft]=useState<{id:string,field:Field,text:string,error?:string,suggested?:boolean}|null>(null)
  const [sending,send]=useState(false)
@@ -747,7 +826,10 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const [check,reportCheck]=useState<Check|null>(null)
  const blocked=busy||!chosen.length||chosen.some(r=>status(r)!=='Ready')
  const selectBox=(r:Row)=><input type="checkbox" aria-label={r.name} disabled={busy} checked={selected.includes(r.id)} onChange={e=>setSelected(e.target.checked?[...selected,r.id]:selected.filter(id=>id!==r.id))}/>
- const picture=(r:Row)=><button className="picture" aria-label={'Preview '+r.name} onClick={()=>inspect(r)}><img loading="lazy" alt="" src={preview(r.id)}/></button>
+ const picture=(r:Row)=><button className="picture" aria-label={'Preview '+r.name} onClick={e=>{e.stopPropagation();openFile(r)}}><img loading="lazy" alt="" src={preview(r.id)}/></button>
+ const [renders,setRenders]=useState<Row[]>([])
+ const [producing,setProducing]=useState(false)
+ const resultIds=renders.length?renders.map(r=>r.id):rows.filter(r=>r.generated).slice(0,20).reverse().map(r=>r.id)
  const [lastIds,last]=useState<string[]>([])
  const [rename,propose]=useState<{row:Row,text:string}[]>([])
  const [progress,report]=useState('')
@@ -827,8 +909,8 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  ]
  const etsy:LibraryAction={icon:'shop',label:'Etsy',hint:'Create Etsy products',disabled:busy||!chosen.length||chosen.length>100,run:()=>openProducts(true)}
  const pane=(side:'left'|'right')=><fieldset className="studio createControls" disabled={planning}>
- <Preferences side={side} vision={provider} value={options} update={v=>{configureStudio(v);if((['ideas','variants','ratio','style','avoid','audience'] as const).some(k=>v[k]!==options[k]))setPrompts([])}}/>
- {side==='left'&&<><strong>{ideas} × {variants} · {total} {total===1?'image':'images'}</strong><small>{generator} / {imageModel||'Choose model'}</small></>}
+ <Preferences side={side} value={options} update={v=>{configureStudio(v);if((['ideas','variants','ratio','style','avoid','audience'] as const).some(k=>v[k]!==options[k]))setPrompts([])}}/>
+ {side==='left'&&<><strong>{ideas} × {variants} · {total} {tr(total===1?'image':'images')}</strong></>}
  </fieldset>
  return <main className="shell" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy&&!editing&&!detail&&!creating)run([...e.dataTransfer.files])}}>
  {opening&&<div dangerouslySetInnerHTML={{__html:splash}}/>}
@@ -837,9 +919,9 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <button onClick={()=>picker.current?.click()} disabled={busy}>{tr("Import")}</button><button onClick={launchStudio} disabled={busy}>{tr("Create")}</button>
  <SettingsMenu select={edit} disabled={busy||!!queue.count}/>
  <label><Glyph k="search"/><input ref={find} type="search" placeholder={tr("Search library")} aria-label={tr("Search library")} value={query} onChange={e=>{setTab('');search(e.target.value)}}/><kbd>Ctrl F</kbd></label>
- {icon('left','Toggle explorer · Ctrl B',()=>setFilesPane(!filesPane),showLeft)}
+ {icon(settings.language==='he'?'right':'left','Toggle explorer · Ctrl B',()=>setFilesPane(!filesPane),showLeft)}
  {icon('bottom','Toggle output · Ctrl J',()=>setOutput(!output),output)}
- {icon('right','Toggle properties',()=>setPropsPane(!propsPane),showRight)}
+ {icon(settings.language==='he'?'left':'right','Toggle properties',()=>setPropsPane(!propsPane),showRight)}
  </div>
  <div className="rail">
  {icon('library','Explorer',()=>setFilesPane(!filesPane),showLeft)}
@@ -867,38 +949,39 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <div className="tabs"><button aria-pressed={!creating&&!active} onClick={()=>setTab('')}><Glyph k="table"/>{tr("Image library")}</button>
  {studio&&<div aria-pressed={creating}><button onClick={launchStudio}><Glyph k="create"/>{tr("Creation")}</button>{icon("close","Close Creation",()=>{openStudio(false);if(creating)setTab("")},undefined,planning)}</div>}
  {tabs.map(id=>{const r=rows.find(x=>x.id===id);return r&&<div key={id} aria-pressed={id===tab}><button title={labelOf(r)} onClick={()=>setTab(id)}><Glyph k="image"/><span>{labelOf(r)}</span></button>{icon('close','Close '+labelOf(r),()=>closeFile(id))}</div>})}</div>
- {!creating&&<div className="crumb"><span>{tr("Workspace")}</span> › <span>{tr(filter==='All'?'All images':filter)}</span> › <strong>{active?labelOf(active):visible.length+' files'}</strong><span className="space"/>
+ {!creating&&<div className="crumb"><span>{tr("Workspace")}</span> <span aria-hidden="true" className="trailArrow">›</span> <span>{tr(filter==='All'?'All images':filter)}</span> <span aria-hidden="true" className="trailArrow">›</span> <strong dir={active?"ltr":undefined}>{active?labelOf(active):visible.length+" "+tr("files")}</strong><span className="space"/>
  <button disabled={busy} onClick={()=>picker.current?.click()}><Glyph k="import"/>{tr("Import files")}</button><button className="blue" disabled={busy} onClick={launchStudio}><Glyph k="create"/>{tr("Create images")}</button></div>}
  <input hidden multiple ref={picker} type="file" accept=".jpg,.jpeg,.png,.webp,.zip,.csv" onChange={e=>{run(Array.from(e.target.files||[]));e.target.value='';library()}}/>
  {creating?<div className="composer">
  <div className="composeInner">
  <h2>{tr("Create images")}</h2>
+ {producing&&<button role="status" onClick={showQueue}>{tr('Processing batch')} · <bdi dir="ltr">{renders.length} / {total}</bdi> · {tr('Queue')}</button>}
+ <CreationResults key={resultIds.at(-1)} rows={[...rows,...renders]} ids={resultIds} open={openFile}/>
  <fieldset className="studio" disabled={planning}>
- <label>{tr("Brief or topic · optional")}<textarea autoFocus rows={5} maxLength={3000} placeholder={tr("Leave blank for suggested stock topics, or describe a creative direction…")} value={brief} onChange={e=>{setBrief(e.target.value);setPrompts([])}}/></label>
+ <label>{tr("Brief or topic · optional")}<textarea dir="auto" rows={4} maxLength={3000} placeholder={tr("Leave blank for suggested stock topics, or describe a creative direction…")} value={brief} onChange={e=>{setBrief(e.target.value);setPrompts([])}}/></label>
  <Inspiration call={request} stock={keysSet.includes('ADOBE_STOCK_KEY')} writer={writer} writerModel={cliWriters.includes(writer)?'':writerModel} apply={text=>{setBrief(old=>[old,text].filter(Boolean).join('\n').slice(0,3000));setPrompts([]);explain('')}}/>
  </fieldset>
  {!showLeft&&<details><summary>{tr("Batch ·")} {total} {tr("images")}</summary>{pane('left')}</details>}
  {!showRight&&<details><summary>{tr("Output & style ·")} {ratio} · {resolution}</summary>{pane('right')}</details>}
  <fieldset className="studio" disabled={planning}>
  <div className="composeActions"><button disabled={busy||!validCount||!canPlan} onClick={previewPlan}>{planning?'Planning…':prompts.length?'Suggest new prompts':tr('Preview prompts')}</button>
- <button className="primary" disabled={busy||planning||!validCount||!canCreate||prompts.some(p=>!p.text.trim())} onClick={createBatch}>{needsPlan?tr('Plan & create'):tr('Create')} {total} {total===1?'image':'images'}</button></div>
- {prompts.map((p,i)=><label key={i}>{i+1}. {p.topic}<small>{p.reason}</small><textarea rows={3} maxLength={4000} value={p.text} onChange={e=>setPrompts(prompts.map((q,j)=>i===j?{...q,text:e.target.value}:q))}/></label>)}
+ <button className="primary" disabled={busy||planning||!validCount||!canCreate||prompts.some(p=>!p.text.trim())} onClick={createBatch}>{needsPlan?tr('Plan & create'):tr('Create')} {total} {tr(total===1?'image':'images')}</button></div>
+ {prompts.map((p,i)=><label key={i}>{i+1}. {p.topic}<small>{p.reason}</small><textarea dir="ltr" rows={3} maxLength={4000} value={p.text} onChange={e=>setPrompts(prompts.map((q,j)=>i===j?{...q,text:e.target.value}:q))}/></label>)}
  {problem&&<div role="alert">{problem}</div>}
 
  <div className="summary"><strong>{ideas} × {variants} = {total} {tr("images")}</strong>
- <small>{tr("Prompts ·")} {writer} / {writerModel||'Choose model'} {needsPlan?'· automatic':prompts.length?'· reviewed below':'· direct prompt'}</small>
- <small>{tr("Images ·")} {generator} / {imageModel||'Choose an image provider'} · {generator==='OpenAI'?openSize(ratio,resolution):resolution}</small>
- {autoMeta&&<small>{tr("Analysis ·")} {provider} / {model||'Choose model'} · {size}{tr("px previews")}</small>}
+ <small>{tr("Prompts ·")} <bdi dir="ltr">{writer} / {writerModel||'Choose model'}</bdi> {needsPlan?'· automatic':prompts.length?'· reviewed below':'· direct prompt'}</small>
+ <small>{tr("Images ·")} <bdi dir="ltr">{generator} / {imageModel||'Choose an image provider'}</bdi> · {generator==='OpenAI'?openSize(ratio,resolution):resolution}</small>
+ {autoMeta&&<small>{tr("Analysis ·")} <bdi dir="ltr">{provider} / {model||'Choose model'}</bdi> · {size}{tr("px previews")}</small>}
  {autoScale&&<small>{tr("Below")} {target} {tr("MP · full images to Vertex Imagen in")} {region}</small>}
  {variants>1&&<small>{tr("Review variations for meaningful differences before submission. Avoid near duplicates.")}</small>}
  <small>{tr("API charges may apply for planning, generation, analysis and upscaling. Topic ideas are AI suggestions without live sales data.")}</small></div>
  {!validCount&&<div role="alert">{tr("Choose up to 100 images per batch.")}</div>}
- {generator==='Fal'&&!configured('Fal')&&<button onClick={()=>edit('Creation')}>{tr("Add fal.ai key")}</button>}
  {(!canCreate||!canPlan)&&<button disabled={busy||!!queue.count} onClick={()=>{edit('AI models')}}>{tr("Set up models and credentials")}</button>}
 
  <label><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> {tr("Save these preferences as defaults")}</label>
  </fieldset>
- </div></div>:active?<div className="canvas"><button onClick={()=>inspect(active)}><img src={api+'?full='+active.id} alt={labelOf(active)}/></button><div>{selectBox(active)} {tr("Select for batch ·")} {active.width} × {active.height} {tr("px")} <button onClick={()=>inspect(active)}>{tr("Image details")}</button></div></div>:<>
+ </div></div>:active?<div className="canvas"><ImageCanvas key={active.id} row={active} label={labelOf(active)}/><div>{selectBox(active)} {tr("Select for batch ·")} <bdi dir="ltr">{active.width} × {active.height}</bdi> {tr("px")} <button onClick={()=>inspect(active)}>{tr("Image details")}</button></div></div>:<>
  <section className={settings.density+(pages?" paged":"")}>
  <div className="bar libraryTools" role="group" aria-label="Library actions">
  <nav aria-label="Library view">{(['Table','Gallery','Cards'] as const).map((v,i)=><button key={v} title={tr(v)} aria-label={tr(v)} aria-pressed={view===v} onClick={()=>switchTo(v)}><Glyph k={(['table','gallery','cards'] as const)[i]}/></button>)}</nav>
@@ -947,15 +1030,15 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <div className="panelTitle">{tr("Properties")}{icon('close','Hide properties',()=>setPropsPane(false))}</div>
  {current?<div className="inspector">
  <button className="hero" onClick={()=>openFile(current)}><img src={preview(current.id)} alt="Open image"/></button>
- <strong>{labelOf(current)}</strong><small>{current.width} × {current.height} {tr("px ·")} {(current.width*current.height/1e6).toFixed(2)} MP</small>
+ <strong>{labelOf(current)}</strong><small><bdi dir="ltr">{current.width} × {current.height}</bdi> {tr("px ·")} <bdi dir="ltr">{(current.width*current.height/1e6).toFixed(2)} MP</bdi></small>
  <details open><summary>{tr("Metadata")}</summary>
  {(['title','category','keywords'] as Field[]).map(k=><div key={k}><small>{tr(k[0].toUpperCase()+k.slice(1))}</small>{cell(current,k,false,true)}</div>)}</details>
- <details><summary>{tr("File info")}</summary><small>{tr("Original")}</small>{current.original||current.name}<small>{tr("Export")}</small>{current.exportName||current.name}<small>{tr("Source")}</small>{current.metadataSource||'—'}</details>
+ <details><summary>{tr("File info")}</summary><small>{tr("Original")}</small><bdi dir="ltr">{current.original||current.name}</bdi><small>{tr("Export")}</small><bdi dir="ltr">{current.exportName||current.name}</bdi><small>{tr("Source")}</small><bdi dir="ltr">{current.metadataSource||'—'}</bdi></details>
  <button className="blue" onClick={()=>inspect(current)}>{tr("Image details")}</button></div>:<div className="idle"><Glyph k="image"/>{tr("Select an image to view its details and edit metadata.")}</div>}</>}
  </aside>}
  <div className="foot"><button className="queueButton" aria-pressed={output&&panel==='jobs'} onClick={()=>output&&panel==='jobs'?setOutput(false):showQueue()}>{tr("Queue ·")} {queue.count}</button>
- <button onClick={()=>{selectPanel('log');setOutput(!output||panel!=='log')}}>❯_ {busy?'Working':'Output'}</button><span>{selected.length} {tr("selected")}</span><span>{ready.length} {tr("ready")}</span>
- <button className="msg" title={message} onClick={()=>{selectPanel('log');setOutput(true)}}>{message||'Local workspace'}</button>
+ <button onClick={()=>{selectPanel('log');setOutput(!output||panel!=='log')}}><bdi dir="ltr">❯_</bdi> {tr(busy?"Working":"Output")}</button><span>{selected.length} {tr("selected")}</span><span>{ready.length} {tr("ready")}</span>
+ <button className="msg" title={message} onClick={()=>{selectPanel('log');setOutput(true)}}><bdi>{tr(message||'Local workspace')}</bdi></button>
  {lastIds.length>0&&<button className="recentBatch" disabled={busy} onClick={()=>startNames(rows.filter(r=>lastIds.includes(r.id)))}>{tr("Rename imported (")}{lastIds.length})</button>}
  <button disabled={busy||!!queue.count} onClick={()=>edit('AI models')}>{check?.ok?'✓ ':''}{provider||'Settings'}</button>
  <About edition={edition}/></div>
@@ -977,7 +1060,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <footer><button disabled={busy} onClick={()=>propose([])}>{tr("Cancel")}</button><button disabled={busy||proposed.some(n=>!n)} className="primary" onClick={saveNames}>{tr("Apply names")}</button></footer>
  </Modal>}
  {products&&<Modal title={tr("Etsy products")} close={()=>{if(!packing)openProducts(false)}}><ProductStudio Choice={Choice} lock={lockPack} rows={chosen} request={request}/><footer><button disabled={packing} onClick={()=>openProducts(false)}>{tr("Done")}</button></footer></Modal>}
- {editing&&<SettingsPanel initial={editing} check={check} reportCheck={reportCheck} settings={settings} keysSet={keysSet} persist={async v=>{await persist(v);if(studio&&v.studioDefaults!==settings.studioDefaults){configureStudio(studioOptions(v));setPrompts([])}switchTo('');note('Settings saved')}} close={()=>edit('')}/>}
+ {editing&&<SettingsPanel initial={editing} check={check} reportCheck={reportCheck} settings={settings} keysSet={keysSet} persist={async v=>{await persist(v);if(studio&&v.studioDefaults!==settings.studioDefaults){configureStudio(studioOptions(v));setPrompts([])}if(v.view!==settings.view)switchTo('');note('Settings saved')}} close={()=>edit('')}/>}
  {prompt&&<Modal title={tr("Confirm action")} close={()=>prompt.finish(false)}><p>{prompt.text}</p><footer><button onClick={()=>prompt.finish(false)}>{tr("Cancel")}</button><button className="primary" onClick={()=>prompt.finish(true)}>{tr("Continue")}</button></footer></Modal>}
  {detail&&<Modal title={tr("Image details")} close={()=>{if(!busy){changeDraft(null);inspect(null)}}}><div className="detailLayout"><img className="large" src={api+"?full="+detail.id} alt=""/><div><h3>{detail.title||detail.original||detail.name}</h3>
  <p>{detail.width} × {detail.height} · {detail.metadataSource||status(detail)}</p>

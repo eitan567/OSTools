@@ -120,7 +120,7 @@ export function useLibraryNavigation<T>(items:T[],view:string,filter:string,quer
   finally{setSaving(false)}
  }
  function move(label:string,to:number,text:string){
-  return <button aria-label={label} title={label} disabled={to<0||to>last||to===index} onClick={()=>setPosition({key,index:to*size})}>{text}</button>
+  return <button dir="ltr" aria-label={tr(label)} title={tr(label)} disabled={to<0||to>last||to===index} onClick={()=>setPosition({key,index:to*size})}>{text}</button>
  }
  const modes=<div className="modes" role="group" aria-label="Navigation mode">
   {[true,false].map(value=>{
@@ -132,8 +132,8 @@ export function useLibraryNavigation<T>(items:T[],view:string,filter:string,quer
   })}
  </div>
  const controls=pages&&<div className="libraryNav" role="navigation" aria-label="Library navigation">
-  <span className="range" aria-live="polite">{start+1}–{end} {tr("of")} {count}</span>
-   <div className="steps">{move('First page',0,'«')}{move('Previous page',index-1,'‹')}<span aria-live="polite">{index+1} / {last+1}</span>{move('Next page',index+1,'›')}{move('Last page',last,'»')}</div>
+  <span className="range" aria-live="polite"><bdi dir="ltr">{start+1}–{end}</bdi> {tr("of")} {count}</span>
+   <div className="steps">{move('First page',0,'«')}{move('Previous page',index-1,'‹')}<span dir="ltr" aria-live="polite">{index+1} / {last+1}</span>{move('Next page',index+1,'›')}{move('Last page',last,'»')}</div>
  </div>
  return {modes,shown,scope:pages?shown:items,scroller,pageKey,controls,pages}
 }

@@ -193,6 +193,10 @@ export async function POST(req:Request){
     }
     const {action,product,shopId,callback,query,topic,plan,prompt,ratio,resolution,id,ids,changes,field,value,previous,title,category,keywords,issue,target=4,provider,model,size=1024,destination:confirmed}=await req.json()
     if(!Number.isInteger(target)||target<4||target>100)return fail('Invalid target')
+    if(action==='cliStatus'){
+      const {availableWriters}=await import('../../cli.mjs')
+      return Response.json(process.env.OST_DESKTOP?availableWriters():[])
+    }
     if(action==='catalog'&&typeof provider==='string')return Response.json(await modelCatalog(provider,env))
     if(action==='shops')return Response.json(shops(env).map(({id,name,currency}:{id:string,name:string,currency:string})=>({id,name,currency})))
     if(action==='connectEtsy')return Response.json({url:connect(env)})

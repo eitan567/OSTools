@@ -423,15 +423,54 @@ html[dir=rtl] .desk .explorer .sash{right:auto;left:0}
 html[dir=rtl] .desk .props .sash{left:auto;right:0}
 html[dir=rtl] .desk .settingsMenu [role=menu]{left:auto;right:0}
 html[dir=rtl] .desk :is(th,td,.folder,.tree button,.tree span,.choice button,.options button,.source button,.assetText,.meta .value){text-align:start}
-html[dir=rtl] .desk :is(.filename,.tagPreview,.hero,.assetInfo,.steps,.range,.inspector>strong,.assetTitle,.tree span,.tabs span,.assetTags,.value,.editor){direction:ltr;unicode-bidi:isolate}
+html[dir=rtl] .desk :is(.filename,.tagPreview,.hero,.assetInfo,.inspector>strong,.assetTitle,.tree span,.tabs span,.assetTags,.value,.editor){direction:ltr;unicode-bidi:isolate}
 html[dir=rtl] .desk :is(.sash,.panelTitle,summary,small){letter-spacing:normal}
 html[dir=rtl] .desk :is(td,th):first-child{left:auto;right:0}
 html[dir=rtl] .desk .Cards .picture{border-radius:0 6px 6px 0}
-html[dir=rtl] .shell :is(input:not([type=search]),textarea){direction:ltr;text-align:left}
-html[dir=rtl] .composer textarea{direction:rtl;text-align:start}
+html[dir=rtl] .shell :is(input:not([type=search]),textarea:not([dir=auto])){direction:ltr;text-align:left}
+html[dir=rtl] .composer textarea[dir=ltr]{direction:ltr;text-align:left}
 html[dir=rtl] .desk .titlebar{padding-left:10px}
 html[dir=rtl] .desk .titlebar strong{margin-right:0}
 html[dir=rtl] .desk .titlebar input{direction:rtl}
 html[dir=rtl] .desk .libraryTools .actionList{direction:rtl}
 html[dir=rtl] .desk .foot{direction:ltr}
 html[dir=rtl] .desk .foot .msg{direction:rtl}
+
+.fields>.modelRoles,.fields>h3{grid-column:1/-1}
+.fields>h3,.modelRoles h3{margin:0;font-size:15px}
+.modelRoles{border-top:1px solid #384558;padding-block:14px;display:grid;gap:12px;min-width:0}
+.roleSwitch,.roleFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:8px}
+.shell dialog .roleSwitch button[aria-pressed=true]{background:#234d78;border-color:#60a5ee;color:white}
+.modelRoles summary{cursor:pointer;padding-block:8px}
+.modelRoles small{display:block;overflow-wrap:anywhere}
+.imageViewport{display:flex;min-height:0;flex:1;flex-direction:column}
+.imageScale{display:flex;justify-content:center;flex:none;direction:ltr;padding:4px;gap:4px}
+.panView{overflow:auto;min-height:0;flex:1;display:flex;container-type:size;touch-action:none}
+.desk .panView button{flex:none;margin:auto;padding:0;border:0;cursor:zoom-in;border-radius:0;max-width:none;display:block}
+.desk .panView button.actual{cursor:zoom-out}
+.desk .panView button.actual:active{cursor:grabbing}
+.desk .panView img{display:block;pointer-events:none;max-width:none;max-height:none}
+.creationResults{display:grid;min-width:0;gap:6px;margin-block:12px}
+.desk .renderPreview{display:block;padding:0;background:#0e1219;cursor:zoom-in;overflow:hidden}
+.renderPreview img{display:block;object-fit:contain;width:100%;height:clamp(155px,34vh,430px)}
+.renderStrip{display:flex;overflow-x:auto;gap:6px}
+.desk .renderStrip button{padding:2px;border:1px solid transparent}
+.desk .renderStrip button[aria-pressed=true]{border-color:#65b4ff}
+.renderStrip img{display:block;width:70px;height:50px;object-fit:cover}
+.creationResults small{overflow-wrap:anywhere}
+.desk .trailArrow,.desk summary:before{direction:ltr;unicode-bidi:isolate}
+html[dir=rtl] .desk :is(.trailArrow,.steps button),html[dir=rtl] .desk details:not([open])>summary:before{transform:scaleX(-1)}
+html[dir=rtl] .desk summary:before{margin:0 3px 0 8px}
+html[dir=rtl] .desk :is(.assetText>small,.source button,.canvas>div bdi,td:nth-child(5),.summary bdi,.creationResults,.imageScale,kbd),html[dir=rtl] .shell .choice[data-technical=true]{direction:ltr;text-align:left;unicode-bidi:isolate}
+html[dir=rtl] .shell .choice[data-technical=true] button{text-align:left}
+html[dir=rtl] .shell textarea[dir=auto]{unicode-bidi:plaintext;text-align:start}
+html[dir=rtl] .desk .crumb strong:not([dir=ltr]){text-align:right}
+html[dir=rtl] .desk :is(.explorer,.props,.tabs>div,.tabs>button){border-right:0;border-inline-end:1px solid var(--edge)}
+html[dir=rtl] .desk .props{border-inline-end:0;border-inline-start:1px solid var(--edge)}
+
+html[dir=rtl] .desk .inspector bdi[dir=ltr]{unicode-bidi:isolate;overflow-wrap:anywhere}
+html[dir=rtl] .desk .foot button:not(.msg){unicode-bidi:isolate;direction:rtl}
+html[dir=rtl] .desk .foot button:last-child{direction:ltr}
+html[dir=rtl] .desk .summary bdi{display:inline-block}
+html[dir=rtl] .desk .titlebar input:placeholder-shown{text-align:right}
+html[dir=rtl] .desk .steps span{unicode-bidi:isolate}

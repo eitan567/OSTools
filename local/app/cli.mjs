@@ -37,3 +37,7 @@ export async function cliPlan(provider,prompt){
   })
  }finally{await rm(cwd,{recursive:true,force:true,maxRetries:2}).catch(()=>{})}
 }
+
+export function availableWriters(){
+ return Object.keys(commands).filter(id=>{try{resolveCommand(id);return true}catch{return false}})
+}
