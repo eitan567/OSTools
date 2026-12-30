@@ -24,6 +24,33 @@ export function useLibraryNavigation<T>(items:T[],view:string,filter:string,quer
   else if(pages&&position.index>=count&&position.index!==start)setPosition({key,index:start})
  },[position,key,pages,count,start])
  const populated=count>0
+ const [zoom,setZoom]=useState(100)
+ useLayoutEffect(()=>{
+  const root=scroller.current
+  if(!root||active||view!=='Table')return
+  root.style.setProperty('--table-scale',String(zoom/100))
+  function wheel(e:WheelEvent){
+   if(!e.ctrlKey||!e.deltaY)return
+   e.preventDefault()
+   setZoom(z=>Math.min(150,Math.max(75,z-Math.sign(e.deltaY)*12.5)))
+  }
+  function reset(e:KeyboardEvent){
+   if(e.ctrlKey&&e.key==='0'&&!document.querySelector('dialog[open]')){
+    e.preventDefault()
+    setZoom(100)
+   }
+  }
+  root.addEventListener('wheel',wheel,{passive:false})
+  window.addEventListener('keydown',reset)
+  return ()=>{
+   root.removeEventListener('wheel',wheel)
+   window.removeEventListener('keydown',reset)
+  }
+ },[zoom,view,key,active,populated])
+ useLayoutEffect(()=>{
+  if(pages&&scroller.current)scroller.current.scrollTop=0
+ },[key,pages,index])
+
  useLayoutEffect(()=>{
   const root=scroller.current
   if(!pages||active||!root)return
@@ -35,7 +62,19 @@ export function useLibraryNavigation<T>(items:T[],view:string,filter:string,quer
    const gap=parseFloat(css.rowGap)||0
    const padding=parseFloat(css.paddingTop)+parseFloat(css.paddingBottom)
    const minHeight=parseFloat(css.getPropertyValue('--min-row'))
-   const rows=Math.max(1,Math.floor((height-padding+gap)/(minHeight+gap)))
+   let rows=Math.max(1,Math.floor((height-padding+gap)/(minHeight+gap)))
+   if(header){
+    const scale=zoom/100
+    const rowHeight=minHeight*scale
+    const available=Math.max(0,height)
+    const whole=Math.floor(available/rowHeight)
+    const remainder=available-whole*rowHeight
+    // Stretch complete rows over a small gap instead of exposing a sliver.
+    const extra=remainder>=rowHeight/4
+    rows=Math.max(1,whole+Number(extra))
+    const fitted=extra?minHeight:Math.max(minHeight,Math.floor(available*64/rows)/64/scale)
+    root.style.setProperty('--fit-row',fitted+'px')
+   }
    const columns=header?1:css.gridTemplateColumns.split(' ').length
    root.style.setProperty('--page-rows',String(rows))
    setSize(Math.max(1,rows*columns))
@@ -45,7 +84,7 @@ export function useLibraryNavigation<T>(items:T[],view:string,filter:string,quer
   observer.observe(root)
   if(header)observer.observe(header)
   return ()=>observer.disconnect()
- },[active,pages,key,populated,density])
+ },[active,pages,key,populated,density,zoom])
  useEffect(()=>{
   const root=scroller.current
   if(active||pages||!root||end>=count)return

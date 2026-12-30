@@ -389,3 +389,21 @@ main.entry form p,main.entry form small,main.entry form label{color:#bac5d4}
  .desk .work .libraryTools>div:before,.libraryTools .selectionTools b,.libraryTools .primary svg:last-child{display:none}
  .desk .work .bar.libraryTools button{padding-inline:3px}
 }
+
+/* Keep zoom local to the table. The pager and workbench stay at native size. */
+.desk .work .scroll table{zoom:var(--table-scale,1)}
+.desk .work .paged .scroll{overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.desk .paged td{height:var(--fit-row,var(--min-row))}
+.desk .paged th:nth-child(2){width:min(80px,23%)}
+.desk .paged th:nth-child(4){width:min(82px,24%)}
+.desk .paged td .picture,.desk .paged td .picture img{max-width:100%}
+.desk .paged td .picture{display:flex}
+
+/* Align metadata actions to the row, independent of title and tag line counts. */
+.desk .scroll td:has(>.meta){vertical-align:middle}
+.desk .scroll td>.meta{align-items:center}
+.desk .scroll td>.meta>.regen{height:24px;width:24px;line-height:1}
+.desk .scroll td:nth-child(4){vertical-align:middle}
+.desk .scroll td>b[data-ready]{display:block;width:fit-content;max-width:100%;overflow:hidden;text-overflow:ellipsis;line-height:16px;padding:4px 7px}
+.desk .scroll td>b[data-ready]+small{margin:5px 0 0;font-size:11px;line-height:14px;color:#a6b6ca}
+.desk .scroll td>b[data-ready]+small:empty{display:none}
