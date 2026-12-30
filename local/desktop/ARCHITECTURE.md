@@ -32,3 +32,8 @@ New-Item -ItemType Directory -Force desktop/runtime
 Copy-Item -LiteralPath (Get-Command node.exe).Source -Destination desktop/runtime/node.exe
 & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /reference:System.Security.dll /win32icon:desktop\src-tauri\icons\icon.ico /out:..\OSTools.exe .\desktop\Launcher.cs
 ~~~
+## Workbench and processing
+
+The Queue button on the left of the status bar shows the current session's batches. Generation, analysis and upscaling run sequentially. Pause or stop between requests. A failed batch stops without automatically repeating paid operations. Other queued batches can continue. Keep the window open until work finishes. The status bar ends with the selected provider and the About button.
+
+The Electron shell follows the [VS Code window options](https://github.com/microsoft/vscode/blob/main/src/vs/platform/windows/electron-main/windows.ts) and [Electron title bar overlay](https://www.electronjs.org/docs/latest/tutorial/custom-title-bar) approach. The Tauri shell uses [Tauri window customization](https://v2.tauri.app/learn/window-customization/). Window commands are restricted to the library window on the current loopback port. Desktop frame resources are served by desktop/host.mjs, not the web app.

@@ -3,7 +3,7 @@ import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {randomBytes} from 'node:crypto'
 import {resolve} from 'node:path'
-import {existsSync,mkdirSync,appendFileSync,writeFileSync} from 'node:fs'
+import {readFileSync,existsSync,mkdirSync,appendFileSync,writeFileSync} from 'node:fs'
 import {appRoot} from './paths.mjs'
 import {splash} from '../app/splash.mjs'
 process.chdir(appRoot)
@@ -73,11 +73,21 @@ async function boot(req,res){
  }
  res.writeHead(204).end()
 }
+const frameFiles=new Map([
+ ['/_desktop/frame.css',['text/css',readFileSync('desktop/frame.css')]],
+ ['/_desktop/tauri-frame.js',['text/javascript',readFileSync('desktop/tauri-frame.js')]]
+])
 const server=createServer((req,res)=>{
  if(req.headers.host!=='127.0.0.1:'+server.address().port){res.writeHead(403).end();return}
  res.setHeader('X-Frame-Options','DENY')
  res.setHeader('Referrer-Policy','no-referrer')
  res.setHeader('Cache-Control','no-store')
+ const resource=frameFiles.get(req.url)
+ if(resource&&req.method==='GET'){
+  res.writeHead(200,{'Content-Type':resource[0]+'; charset=utf-8','X-Content-Type-Options':'nosniff'})
+  res.end(resource[1])
+  return
+ }
  if(req.url==='/_desktop/open')return void boot(req,res).catch(()=>res.destroy())
  if(req.url==='/'&&!ready){
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})

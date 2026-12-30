@@ -1,0 +1,48 @@
+/* Single desktop header, with space for the native Electron overlay or Tauri controls. */
+:root{--ost-caption-width:138px;--ost-caption-height:39px}
+@media (display-mode:window-controls-overlay){
+ :root{--ost-caption-width:calc(100vw - env(titlebar-area-width,calc(100vw - 138px)) - env(titlebar-area-x,0px));--ost-caption-height:env(titlebar-area-height,39px)}
+}
+html body .desk{grid-template-rows:var(--ost-caption-height) minmax(0,1fr) 25px}
+html body .desk .titlebar,html body #startup .st-head{
+ padding-right:calc(var(--ost-caption-width) + 8px);user-select:none;cursor:default;
+ -webkit-app-region:drag;app-region:drag;background:#11151b
+}
+html body .desk .titlebar :is(button,input,label),#ost-caption,#ost-caption *{-webkit-app-region:no-drag;app-region:no-drag}
+html body .desk .titlebar>strong,html body #startup .st-head *,#ost-login-title *{pointer-events:none}
+html body .desk .titlebar>label{
+ position:absolute;left:50%;right:auto;transform:translateX(-50%);width:min(35vw,530px)
+}
+html body .desk .titlebar label+.tool{margin-left:auto}
+html body .desk .titlebar .tool{padding:4px 5px}
+html body .desk .titlebar .tool[aria-pressed=true]{color:#dce6f4;background:none}
+html body .desk .titlebar .tool:hover{background:#303743}
+html body .desk .titlebar button{font-size:13px}
+html body .desk .titlebar>strong{margin-left:2px;margin-right:15px}
+html body .desk .titlebar>button:not(.tool){display:inline-flex}
+html body #startup .st-head{position:relative;z-index:1}
+html body .entry{padding-top:calc(var(--ost-caption-height) + 15px)}
+html body .entry:before{content:"OSTools";position:fixed;top:0;left:0;right:0;background:#11151b;color:#dbe6f7;height:var(--ost-caption-height);font:600 14px/var(--ost-caption-height) 'Segoe UI',sans-serif;padding-left:16px;text-align:left;-webkit-app-region:drag;app-region:drag}
+#ost-caption{position:fixed;z-index:2147483646;top:0;right:0;height:var(--ost-caption-height);display:flex;align-items:stretch}
+#ost-caption button{display:grid;place-items:center;width:46px;height:100%;border-radius:0;background:#11151b;border:0;padding:0;color:#e1e5ed;font:10px 'Segoe Fluent Icons','Segoe MDL2 Assets';cursor:default}
+#ost-caption button:hover{background:#333a45}
+#ost-caption button:active{background:#444c58}
+#ost-caption button:last-child:hover{background:#c42b1c;color:white}
+#ost-caption button:last-child:active{background:#9e2218}
+#ost-caption button:focus-visible{outline:1px solid #75baff;outline-offset:-3px}
+#ost-login-title{display:none}
+body:has(.entry):not(:has(#startup)) #ost-login-title{display:block;position:fixed;inset:0 138px auto 0;height:39px;z-index:1}
+@media(max-width:950px){
+ html body .desk .titlebar>button:not(.tool){display:none}
+ html body .desk .titlebar>label{left:calc(50% - 50px);width:30vw}
+}
+@media(max-width:760px){
+ html body .desk .titlebar>label{left:calc(50% - 38px);width:calc(100vw - 370px)}
+ html body .desk .titlebar>.tool{display:none}
+ html body .desk .titlebar>strong{margin-right:0}
+ html body #startup .st-head span{display:none}
+}
+@media(max-width:570px){
+ html body .desk .titlebar>label{width:120px;left:calc(50% - 20px)}
+ html body .desk .titlebar>strong svg{display:none}
+}

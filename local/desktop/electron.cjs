@@ -1,4 +1,5 @@
 const {app,BrowserWindow,session,shell}=require('electron')
+const frameStyle=require('node:fs').readFileSync(require('node:path').join(__dirname,'frame.css'),'utf8')
 const path=require('node:path')
 const port=Number(process.argv.at(-1))
 if(!Number.isInteger(port)||port<1||port>65535)throw Error('Use OSTools desktop launcher')
@@ -15,8 +16,9 @@ else{
   const ses=session.defaultSession
   ses.setPermissionRequestHandler((_wc,_permission,cb)=>cb(false))
   ses.setPermissionCheckHandler(()=>false)
-  win=new BrowserWindow({title:'OSTools',width:1340,height:850,minWidth:480,minHeight:360,show:false,autoHideMenuBar:true,backgroundColor:'#1d222b',icon:path.join(__dirname,'src-tauri/icons/icon.ico'),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true}})
+  win=new BrowserWindow({title:'OSTools',width:1340,height:850,minWidth:480,minHeight:360,show:false,autoHideMenuBar:true,titleBarStyle:'hidden',titleBarOverlay:{height:39,color:'#11151b',symbolColor:'#e1e5ed'},backgroundColor:'#1d222b',icon:path.join(__dirname,'src-tauri/icons/icon.ico'),webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true}})
   win.removeMenu()
+  win.webContents.on('dom-ready',()=>win.webContents.insertCSS(frameStyle))
   win.webContents.setWindowOpenHandler(({url})=>{
    const u=new URL(url)
    if(u.protocol==='https:'&&!u.username&&!u.password&&/(^|\.)(etsy\.com|adobe\.com|pinterest\.com)$/.test(u.hostname))shell.openExternal(u.href)
