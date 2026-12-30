@@ -359,6 +359,13 @@ function TagEditor({row,rows,draft,change,save,close,regenerate,busy}:{
 }
 
 const tools={
+ gallery:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ cards:'M3 3h18v7H3zM3 14h18v7H3zM9 3v7M9 14v7',
+ ready:'M20 12v8H4V4h11M9 10l4 4 8-9',
+ rename:'M4 15 16 3l5 5L9 20l-6 1zM13 6l5 5M14 21h7',
+ upscale:'M14 3h7v7M21 3l-7 7M10 21H3v-7M3 21l7-7',
+ more:'M5 12h.5M12 12h.5M19 12h.5',
+ chevron:'M5 9l7 7 7-7',
  library:'M3 6h7l2 2h9v12H3z M3 6V4h7l2 2h7v2',
  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
  create:'M10 3q0 9 9 9-9 0-9 9 0-9-9-9 9 0 9-9ZM19 2v6M16 5h6M18 17v5M15.5 19.5h5',
@@ -376,6 +383,43 @@ const tools={
  table:'M3 4h18v16H3zM3 9h18M3 14h18M10 9v11'
 }
 function Glyph({k}:{k:keyof typeof tools}){return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={tools[k]}/></svg>}
+type LibraryAction={icon:keyof typeof tools,label:string,hint?:string,run:()=>void,disabled:boolean}
+function actionButton({icon,label,hint,run,disabled}:LibraryAction){
+ return <button key={label} aria-label={label} title={hint||label} disabled={disabled} onClick={run}><Glyph k={icon}/><span>{label}</span></button>
+}
+function ActionMenu({exports=false,items}:{exports?:boolean,items:LibraryAction[]}){
+ const id=exports?'library-export':'library-more'
+ const trigger=useRef<HTMLButtonElement>(null)
+ const panel=useRef<HTMLDivElement>(null)
+ const label=exports?'Export':'More actions'
+ function position(){
+  const menu=panel.current,button=trigger.current
+  if(!menu||!button||!menu.matches(':popover-open'))return
+  const box=button.getBoundingClientRect()
+  if(!box.width){menu.hidePopover();return}
+  menu.style.left=Math.max(6,box.right-menu.offsetWidth)+'px'
+  menu.style.top=Math.max(6,Math.min(box.bottom+5,innerHeight-menu.offsetHeight-6))+'px'
+ }
+ useEffect(()=>{
+  const observer=new ResizeObserver(position)
+  observer.observe(trigger.current!.closest('.bar')!)
+  window.addEventListener('resize',position)
+  return ()=>{observer.disconnect();window.removeEventListener('resize',position)}
+ },[])
+ return <div className={exports?'exportActions':'moreActions'}>
+ <button ref={trigger} popoverTarget={id} className={exports?'primary':''} aria-label={label} title={exports&&items.every(a=>a.disabled)?'Select ready images to export':label} disabled={exports&&items.every(a=>a.disabled)}>
+ <Glyph k={exports?'export':'more'}/>{exports&&<><span>Export</span><Glyph k="chevron"/></>}</button>
+ <div ref={panel} id={id} popover="auto" className="actionList" aria-label={label} onToggle={position}
+ onKeyDown={e=>{
+  if(!['ArrowDown','ArrowUp'].includes(e.key))return
+  e.preventDefault()
+  const buttons=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled'))
+  const i=buttons.indexOf(document.activeElement as HTMLButtonElement)
+  buttons[e.key==='ArrowDown'?(i+1)%buttons.length:i<=0?buttons.length-1:i-1]?.focus()
+ }}>
+ {items.map(item=>actionButton({...item,run:()=>{panel.current?.hidePopover();item.run()}}))}
+ </div></div>
+}
 function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,settings:Settings,keysSet:string[],persist:(s:Settings)=>Promise<void>,logout:()=>void}){
  const [products,openProducts]=useState(false),[packing,lockPack]=useState(false)
  const [rows,setRows]=useState<Row[]>([]),[selected,setSelected]=useState<string[]>([]),[filter,setFilter]=useState('All')
@@ -698,6 +742,16 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const showLeft=filesPane&&!mobile,showRight=propsPane&&!mobile
 
  const name=(r:Row)=><button className="filename" onClick={()=>openFile(r)}>{r.exportName||r.original||r.name}{r.exportName&&<small>Original · {r.original||r.name}</small>}</button>
+ const selection:LibraryAction[]=[
+  {icon:'ready',label:'Select ready',hint:'Select all ready images',disabled:busy||!ready.length,run:()=>setSelected(ready.map(r=>r.id))}
+ ]
+ if(selected.length)selection.push({icon:'close',label:'Clear ('+selected.length+')',hint:'Clear selection · '+selected.length,disabled:busy,run:()=>setSelected([])})
+ const processing:LibraryAction[]=[
+  {icon:'rename',label:'Rename',hint:'Rename selected files',disabled:busy||!chosen.length,run:()=>startNames(chosen)},
+  {icon:'create',label:model.trim()?'Analyze':'Set up AI',disabled:busy||(!model.trim()?!!queue.count:!rows.length),run:()=>model.trim()?processSelected('cloud'):edit('AI models')},
+  {icon:'upscale',label:'Upscale',hint:'Upscale to '+target+' MP',disabled:busy||!chosen.some(r=>!r.alpha&&r.width*r.height<target*1e6),run:()=>processSelected('upscale')}
+ ]
+ const etsy:LibraryAction={icon:'shop',label:'Etsy',hint:'Create Etsy products',disabled:busy||!chosen.length||chosen.length>100,run:()=>openProducts(true)}
  const pane=(side:'left'|'right')=><fieldset className="studio createControls" disabled={planning}>
  <Preferences side={side} vision={provider} value={options} update={v=>{configureStudio(v);if((['ideas','variants','ratio','style','avoid','audience'] as const).some(k=>v[k]!==options[k]))setPrompts([])}}/>
  {side==='left'&&<><strong>{ideas} × {variants} · {total} {total===1?'image':'images'}</strong><small>{generator} / {imageModel||'Choose model'}</small></>}
@@ -771,17 +825,17 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  </fieldset>
  </div></div>:active?<div className="canvas"><button onClick={()=>inspect(active)}><img src={api+'?full='+active.id} alt={labelOf(active)}/></button><div>{selectBox(active)} Select for batch · {active.width} × {active.height} px <button onClick={()=>inspect(active)}>Image details</button></div></div>:<>
  <section className={settings.density}>
- <div className="bar"><nav>{['Table','Gallery','Cards'].map((v,i)=><button key={v} aria-pressed={view===v} onClick={()=>switchTo(v)}>{['☷','▦','▤'][i]} {v}</button>)}</nav>
- <button disabled={busy||!ready.length} onClick={()=>setSelected(ready.map(r=>r.id))}>Select ready</button>
- <button disabled={busy||!selected.length} onClick={()=>setSelected([])}>Clear ({selected.length})</button>
- <button disabled={busy||!chosen.length} onClick={()=>startNames(chosen)}>Rename selected</button>
- <button disabled={busy||!chosen.length||chosen.length>100} onClick={()=>openProducts(true)}>Etsy products</button>
- <span className="space"/>
- <button disabled={busy||!rows.length||(!model.trim()&&!!queue.count)} onClick={()=>model.trim()?processSelected('cloud'):edit('AI models')}>✧ {model.trim()?'Analyze':'Set up AI'}</button>
- <button disabled={busy||!chosen.some(r=>!r.alpha&&r.width*r.height<target*1e6)} onClick={()=>processSelected('upscale')}>Upscale · {target} MP</button>
- <button disabled={blocked} onClick={()=>processSelected('sftp')}>SFTP + CSV</button>
- <button className="primary" disabled={blocked} onClick={()=>processSelected('export')}>Export ZIP + CSV</button></div>
-
+ <div className="bar libraryTools" role="group" aria-label="Library actions">
+ <nav aria-label="Library view">{(['Table','Gallery','Cards'] as const).map((v,i)=><button key={v} title={v} aria-label={v} aria-pressed={view===v} onClick={()=>switchTo(v)}><Glyph k={(['table','gallery','cards'] as const)[i]}/></button>)}</nav>
+ <div className="selectionTools" role="group" aria-label="Selection">{selection.map(actionButton)}{!!selected.length&&<b>{selected.length}</b>}</div>
+ <div className="processingTools" role="group" aria-label="Processing">{processing.map(actionButton)}</div>
+ <div className="productTools">{actionButton(etsy)}</div>
+ <ActionMenu items={[...processing,etsy]}/>
+ <ActionMenu exports items={[
+  {icon:'import',label:'Export ZIP + CSV',disabled:blocked,run:()=>processSelected('export')},
+  {icon:'export',label:'SFTP + CSV',disabled:blocked,run:()=>processSelected('sftp')}
+ ]}/>
+ </div>
  {visible.length===0?null:view==='Table'?<div key={pageKey} ref={scroller} className="scroll"><table><thead><tr><th><input aria-label={pages?"Select page":"Select all results"} type="checkbox" checked={all} disabled={busy||!visible.length} onChange={()=>setSelected(all?selected.filter(id=>!scope.some(r=>r.id===id)):[...new Set([...selected,...scope.map(r=>r.id)])])}/></th>
    {['Image','Filename','Status','Size','Title','Keywords','Category'].map(h=><th key={h}>{h}</th>)}</tr></thead>
    <tbody>{shown.map(r=><tr key={r.id} data-current={current?.id===r.id} onClick={()=>focusFile(r.id)} onDoubleClick={()=>openFile(r)} className={selected.includes(r.id)?"picked":""}><td>{selectBox(r)}</td>
