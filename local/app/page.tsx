@@ -451,7 +451,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  useEffect(()=>{if(message)setHistory(h=>[...h.slice(-99),message])},[message])
  const creating=tab==='creation'
  const active=rows.find(r=>r.id===tab)
- const {shown,scope,scroller,pageKey,controls,pages}=useLibraryNavigation(visible,view,filter,query,creating||!!active,settings.libraryNavigation,value=>persist({libraryNavigation:value}),note)
+ const {shown,scope,scroller,pageKey,controls,pages,modes}=useLibraryNavigation(visible,view,filter,query,creating||!!active,settings.density,settings.libraryNavigation,value=>persist({libraryNavigation:value}),note)
  const all=scope.length>0&&scope.every(r=>selected.includes(r.id))
  async function run(files:File[]=[]){
   if(busy)return
@@ -824,9 +824,10 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <label><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Save these preferences as defaults</label>
  </fieldset>
  </div></div>:active?<div className="canvas"><button onClick={()=>inspect(active)}><img src={api+'?full='+active.id} alt={labelOf(active)}/></button><div>{selectBox(active)} Select for batch · {active.width} × {active.height} px <button onClick={()=>inspect(active)}>Image details</button></div></div>:<>
- <section className={settings.density}>
+ <section className={settings.density+(pages?" paged":"")}>
  <div className="bar libraryTools" role="group" aria-label="Library actions">
  <nav aria-label="Library view">{(['Table','Gallery','Cards'] as const).map((v,i)=><button key={v} title={v} aria-label={v} aria-pressed={view===v} onClick={()=>switchTo(v)}><Glyph k={(['table','gallery','cards'] as const)[i]}/></button>)}</nav>
+ {modes}
  <div className="selectionTools" role="group" aria-label="Selection">{selection.map(actionButton)}{!!selected.length&&<b>{selected.length}</b>}</div>
  <div className="processingTools" role="group" aria-label="Processing">{processing.map(actionButton)}</div>
  <div className="productTools">{actionButton(etsy)}</div>

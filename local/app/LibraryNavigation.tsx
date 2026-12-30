@@ -1,28 +1,51 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 
-type Preference={pages:boolean,size:number}
-const sizes=[12,24,48,96]
+type Preference={pages:boolean}
 const batch=48
 
-export function useLibraryNavigation<T>(items:T[],view:string,filter:string,query:string,active:boolean,saved:string,save:(value:string)=>Promise<void>,report:(message:string)=>void){
+export function useLibraryNavigation<T>(items:T[],view:string,filter:string,query:string,active:boolean,density:string,saved:string,save:(value:string)=>Promise<void>,report:(message:string)=>void){
  let preferences:Record<string,Preference>={}
  try{preferences=JSON.parse(saved)||{}}catch{}
  const pages=preferences[view]?.pages===true
- const size=sizes.includes(preferences[view]?.size)?preferences[view].size:24
- const key=JSON.stringify([view,filter,query,pages,size])
+ const [size,setSize]=useState(1)
+ const key=JSON.stringify([view,filter,query,pages])
  const [position,setPosition]=useState({key,index:0})
  const [saving,setSaving]=useState(false)
  const scroller=useRef<HTMLDivElement>(null)
  const count=items.length
  const last=Math.max(0,Math.ceil(count/(pages?size:batch))-1)
- const index=key===position.key?Math.min(position.index,last):0
+ const index=key===position.key?Math.min(pages?Math.floor(position.index/size):position.index,last):0
  const start=pages?index*size:0
  const end=Math.min(count,(index+1)*(pages?size:batch))
  const shown=items.slice(start,end)
- const pageKey=key+(pages?index:'')
+ const pageKey=key
  useEffect(()=>{
-  if(position.key!==key||position.index!==index)setPosition({key,index})
- },[position,key,index])
+  if(position.key!==key)setPosition({key,index:0})
+  else if(pages&&position.index>=count&&position.index!==start)setPosition({key,index:start})
+ },[position,key,pages,count,start])
+ const populated=count>0
+ useLayoutEffect(()=>{
+  const root=scroller.current
+  if(!pages||active||!root)return
+  const header=root.querySelector('thead')
+  function fit(){
+   if(!root)return
+   const css=getComputedStyle(root)
+   const height=root.clientHeight-(header?.getBoundingClientRect().height||0)
+   const gap=parseFloat(css.rowGap)||0
+   const padding=parseFloat(css.paddingTop)+parseFloat(css.paddingBottom)
+   const minHeight=parseFloat(css.getPropertyValue('--min-row'))
+   const rows=Math.max(1,Math.floor((height-padding+gap)/(minHeight+gap)))
+   const columns=header?1:css.gridTemplateColumns.split(' ').length
+   root.style.setProperty('--page-rows',String(rows))
+   setSize(Math.max(1,rows*columns))
+  }
+  fit()
+  const observer=new ResizeObserver(fit)
+  observer.observe(root)
+  if(header)observer.observe(header)
+  return ()=>observer.disconnect()
+ },[active,pages,key,populated,density])
  useEffect(()=>{
   const root=scroller.current
   if(active||pages||!root||end>=count)return
@@ -45,15 +68,20 @@ export function useLibraryNavigation<T>(items:T[],view:string,filter:string,quer
   finally{setSaving(false)}
  }
  function move(label:string,to:number,text:string){
-  return <button aria-label={label} title={label} disabled={to<0||to>last||to===index} onClick={()=>setPosition({key,index:to})}>{text}</button>
+  return <button aria-label={label} title={label} disabled={to<0||to>last||to===index} onClick={()=>setPosition({key,index:to*size})}>{text}</button>
  }
- const controls=<div className="libraryNav" role="navigation" aria-label="Library navigation">
-  <div className="modes">{[true,false].map(value=><button key={String(value)} disabled={saving} aria-pressed={pages===value} onClick={()=>pages!==value&&change({pages:value,size})}>{value?'Pages':'Infinite'}</button>)}</div>
-  <span className="range" aria-live="polite">{start+1}–{end} of {count}</span>
-  {pages&&<>
-   <button className="pageSize" title="Change items per page" aria-label={'Items per page: '+size} disabled={saving} onClick={()=>change({pages,size:sizes[(sizes.indexOf(size)+1)%sizes.length]})}>{size}<span> / page</span></button>
-   <div className="steps">{move('First page',0,'«')}{move('Previous page',index-1,'‹')}<span aria-live="polite">{index+1} / {last+1}</span>{move('Next page',index+1,'›')}{move('Last page',last,'»')}</div>
-  </>}
+ const modes=<div className="modes" role="group" aria-label="Navigation mode">
+  {[true,false].map(value=>{
+   const label=value?'Pages':'Infinite'
+   return <button key={label} disabled={saving} aria-label={label} title={value?'Pages · fit to window':'Infinite scroll'} aria-pressed={pages===value} onClick={()=>pages!==value&&change({pages:value})}>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+     <path d={value?'M8 4h12v14H8zM4 8v13h12M11 9h6M11 13h4':'M12 12C9 8 8 7 6 7a5 5 0 0 0 0 10c4 0 8-10 12-10a5 5 0 0 1 0 10c-2 0-3-1-6-5Z'}/>
+    </svg></button>
+  })}
  </div>
- return {shown,scope:pages?shown:items,scroller,pageKey,controls,pages}
+ const controls=pages&&<div className="libraryNav" role="navigation" aria-label="Library navigation">
+  <span className="range" aria-live="polite">{start+1}–{end} of {count}</span>
+   <div className="steps">{move('First page',0,'«')}{move('Previous page',index-1,'‹')}<span aria-live="polite">{index+1} / {last+1}</span>{move('Next page',index+1,'›')}{move('Last page',last,'»')}</div>
+ </div>
+ return {modes,shown,scope:pages?shown:items,scroller,pageKey,controls,pages}
 }
