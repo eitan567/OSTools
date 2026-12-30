@@ -10,7 +10,7 @@ const child=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-
 child.on('exit',code=>process.exit(code??1))
 for(let i=0;i<90;i++){
   try{
-    const r=await fetch(url+'/api/batch',{signal:AbortSignal.timeout(2000)})
+    const r=await fetch(url+'/api/batch?session',{signal:AbortSignal.timeout(2000)})
     if(r.ok){
       console.log('OSTools is ready at '+url+' — keep this window open.')
       if(process.platform==='win32')spawn('explorer.exe',[url],{stdio:'ignore'}).unref()

@@ -17,3 +17,5 @@ frontend/.env
 
 backend/data/
 *.sqlite3*
+
+/OSTools.exe

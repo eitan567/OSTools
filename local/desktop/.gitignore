@@ -1,0 +1,6 @@
+/src-tauri/target/
+/native/bin/
+node_modules/
+
+/runtime/
+
