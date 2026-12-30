@@ -443,9 +443,12 @@ html[dir=rtl] .desk .foot .msg{direction:rtl}
 .shell dialog .roleSwitch button[aria-pressed=true]{background:#234d78;border-color:#60a5ee;color:white}
 .modelRoles summary{cursor:pointer;padding-block:8px}
 .modelRoles small{display:block;overflow-wrap:anywhere}
-.imageViewport{display:flex;min-height:0;flex:1;flex-direction:column}
-.imageScale{display:flex;justify-content:center;flex:none;direction:ltr;padding:4px;gap:4px}
+.desk .imageViewport{background:inherit;border:0;border-radius:0;box-shadow:none;display:flex;min-height:0;flex:1;flex-direction:column}
+.desk .imageScale{background:#1d222b;color:#e1e8f2;border-bottom:1px solid var(--edge);display:flex;justify-content:center;flex:none;direction:ltr;padding:4px;gap:4px}
 .panView{overflow:auto;min-height:0;flex:1;display:flex;container-type:size;touch-action:none}
+.desk .imageScale button{min-width:30px}
+.desk .imageScale button:hover:not(:disabled){background:#354052;color:#fff}
+.desk .panView button:hover:not(:disabled){background:transparent}
 .desk .panView button{flex:none;margin:auto;padding:0;border:0;cursor:zoom-in;border-radius:0;max-width:none;display:block}
 .desk .panView button.actual{cursor:zoom-out}
 .desk .panView button.actual:active{cursor:grabbing}
