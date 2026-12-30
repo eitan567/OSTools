@@ -420,6 +420,42 @@ function ActionMenu({exports=false,items}:{exports?:boolean,items:LibraryAction[
  {items.map(item=>actionButton({...item,run:()=>{panel.current?.hidePopover();item.run()}}))}
  </div></div>
 }
+// Measure a bounded sample once per result set, so pages share the same widths.
+function columnLayout(rows:Row[],compact:boolean,status:(r:Row)=>string){
+ const ctx=document.createElement('canvas').getContext('2d')
+ if(ctx)ctx.font='12px "Segoe UI", sans-serif'
+ const width=(text:string)=>Math.ceil(ctx?.measureText(text.slice(0,180)).width??text.length*6)
+ let filename=95,category=100,title=130,keywords=125,state=60,dimensions=78
+ for(const row of rows.slice(0,120)){
+  filename=Math.max(filename,width(row.exportName||row.original||row.name)+12)
+  category=Math.max(category,width(categoryName(row.category))+40)
+  title=Math.max(title,width(row.title||'')/2+48)
+  keywords=Math.max(keywords,width(row.keywords||'')/2+48)
+  state=Math.max(state,width(status(row))+22)
+  dimensions=Math.max(dimensions,width(row.width+'×'+row.height)+10)
+ }
+ return (root:HTMLDivElement,scale:number)=>{
+  const available=Math.floor(root.clientWidth/scale)
+  const image=available<250?42:compact?59:70
+  const statusWidth=Math.min(state,82)
+  const size=available>=785?Math.min(dimensions,98):0
+  const remaining=available-28-image-statusWidth-size
+  const cat=available>=685?Math.min(category,Math.floor(remaining*.19),138):0
+  const content=remaining-cat
+  const file=available<390?Math.max(1,content):Math.min(filename,Math.floor(content*(available<535 ? .39 : .27)))
+  const space=Math.max(0,content-file)
+  // Give titles enough room for two lines, then favour the keyword preview.
+  const titleBudget=Math.min(space*.59,Math.max(space*.40,space-keywords,title))
+  const tags=available>=535?Math.round(space-titleBudget):0
+  const widths=[28,image,file,statusWidth,size,space-tags,tags,cat]
+  const table=root.querySelector('table')!
+  widths.forEach((value,i)=>{
+   const cell=table.tHead!.rows[0].cells[i]
+   cell.style.width=value+'px'
+   table.classList.toggle('omit'+(i+1),!value)
+  })
+ }
+}
 function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,settings:Settings,keysSet:string[],persist:(s:Settings)=>Promise<void>,logout:()=>void}){
  const [products,openProducts]=useState(false),[packing,lockPack]=useState(false)
  const [rows,setRows]=useState<Row[]>([]),[selected,setSelected]=useState<string[]>([]),[filter,setFilter]=useState('All')
@@ -451,7 +487,10 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  useEffect(()=>{if(message)setHistory(h=>[...h.slice(-99),message])},[message])
  const creating=tab==='creation'
  const active=rows.find(r=>r.id===tab)
- const {shown,scope,scroller,pageKey,controls,pages,modes}=useLibraryNavigation(visible,view,filter,query,creating||!!active,settings.density,settings.libraryNavigation,value=>persist({libraryNavigation:value}),note)
+ const fitColumns=useMemo(()=>view==='Table'&&typeof document!=='undefined'
+  ?columnLayout(visible,settings.density==='Compact',status):undefined,
+  [rows,filter,query,target,view,settings.density])
+ const {shown,scope,scroller,pageKey,controls,pages,modes}=useLibraryNavigation(visible,view,filter,query,creating||!!active,settings.density,settings.libraryNavigation,value=>persist({libraryNavigation:value}),note,fitColumns)
  const all=scope.length>0&&scope.every(r=>selected.includes(r.id))
  async function run(files:File[]=[]){
   if(busy)return

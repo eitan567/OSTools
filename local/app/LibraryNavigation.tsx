@@ -13,7 +13,7 @@ function readMode(saved:string,openingView:string){
 }
 const batch=48
 
-export function useLibraryNavigation<T>(items:T[],view:string,filter:string,query:string,active:boolean,density:string,saved:string,save:(value:string)=>Promise<void>,report:(message:string)=>void){
+export function useLibraryNavigation<T>(items:T[],view:string,filter:string,query:string,active:boolean,density:string,saved:string,save:(value:string)=>Promise<void>,report:(message:string)=>void,fitColumns?:(root:HTMLDivElement,scale:number)=>void){
  const openingView=useRef(view)
  const pages=readMode(saved,openingView.current)
  const [size,setSize]=useState(1)
@@ -68,6 +68,7 @@ export function useLibraryNavigation<T>(items:T[],view:string,filter:string,quer
   const header=root.querySelector('thead')
   function fit(){
    if(!root)return
+   if(header)fitColumns?.(root,zoom/100)
    const css=getComputedStyle(root)
    const height=root.clientHeight-(header?.getBoundingClientRect().height||0)
    const gap=parseFloat(css.rowGap)||0
@@ -95,7 +96,7 @@ export function useLibraryNavigation<T>(items:T[],view:string,filter:string,quer
   observer.observe(root)
   if(header)observer.observe(header)
   return ()=>observer.disconnect()
- },[active,pages,pageKey,populated,density,zoom])
+ },[active,pages,pageKey,populated,density,zoom,fitColumns])
  useEffect(()=>{
   const root=scroller.current
   if(active||pages||!root||end>=count)return
