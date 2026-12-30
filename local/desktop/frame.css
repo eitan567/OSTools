@@ -46,3 +46,13 @@ body:has(.entry):not(:has(#startup)) #ost-login-title{display:block;position:fix
  html body .desk .titlebar>label{width:120px;left:calc(50% - 20px)}
  html body .desk .titlebar>strong svg{display:none}
 }
+
+@media(max-width:1100px) and (min-width:951px){
+ html body .desk .titlebar>label{width:29vw}
+}
+@media(max-width:760px){
+ html body .desk .titlebar>label{left:auto;right:148px;transform:none;width:calc(100vw - 365px)}
+}
+@media(max-width:530px){
+ html body .desk .titlebar>label{width:calc(100vw - 250px)}
+}
