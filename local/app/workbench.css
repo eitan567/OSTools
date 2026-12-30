@@ -408,3 +408,30 @@ main.entry form p,main.entry form small,main.entry form label{color:#bac5d4}
 .desk .paged .scroll td .tagPreview :is(span,i){line-height:var(--chip);padding:0 6px}
 .desk .paged .scroll td>b[data-ready]{padding:2px 6px}
 .desk .paged .scroll td>b[data-ready]+small{margin-top:4px}
+
+/* Keep the original aspect ratio in the detail viewer. */
+.desk .work .Cards article,.desk .work .paged .Cards article{grid-template-columns:48% minmax(0,1fr)}
+.desk .work .Cards article .picture img{object-fit:cover;object-position:center}
+.desk .work .Cards article .assetText{justify-content:center}
+@container library (max-width:490px){
+ .desk .work .paged .Cards article{grid-template-columns:42% minmax(0,1fr)}
+}
+
+html[dir=rtl] .desk{font-family:"Segoe UI",Arial,sans-serif}
+html[dir=rtl] .desk :is(.folder span,.bar .exportActions,.titlebar label+.tool,.space+.tool,.assetState small){margin-left:0;margin-right:auto}
+html[dir=rtl] .desk .explorer .sash{right:auto;left:0}
+html[dir=rtl] .desk .props .sash{left:auto;right:0}
+html[dir=rtl] .desk .settingsMenu [role=menu]{left:auto;right:0}
+html[dir=rtl] .desk :is(th,td,.folder,.tree button,.tree span,.choice button,.options button,.source button,.assetText,.meta .value){text-align:start}
+html[dir=rtl] .desk :is(.filename,.tagPreview,.hero,.assetInfo,.steps,.range,.inspector>strong,.assetTitle,.tree span,.tabs span,.assetTags,.value,.editor){direction:ltr;unicode-bidi:isolate}
+html[dir=rtl] .desk :is(.sash,.panelTitle,summary,small){letter-spacing:normal}
+html[dir=rtl] .desk :is(td,th):first-child{left:auto;right:0}
+html[dir=rtl] .desk .Cards .picture{border-radius:0 6px 6px 0}
+html[dir=rtl] .shell :is(input:not([type=search]),textarea){direction:ltr;text-align:left}
+html[dir=rtl] .composer textarea{direction:rtl;text-align:start}
+html[dir=rtl] .desk .titlebar{padding-left:10px}
+html[dir=rtl] .desk .titlebar strong{margin-right:0}
+html[dir=rtl] .desk .titlebar input{direction:rtl}
+html[dir=rtl] .desk .libraryTools .actionList{direction:rtl}
+html[dir=rtl] .desk .foot{direction:ltr}
+html[dir=rtl] .desk .foot .msg{direction:rtl}

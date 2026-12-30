@@ -1,3 +1,4 @@
+import {tr} from './language'
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 
 type Preference={pages:boolean}
@@ -131,7 +132,7 @@ export function useLibraryNavigation<T>(items:T[],view:string,filter:string,quer
   })}
  </div>
  const controls=pages&&<div className="libraryNav" role="navigation" aria-label="Library navigation">
-  <span className="range" aria-live="polite">{start+1}–{end} of {count}</span>
+  <span className="range" aria-live="polite">{start+1}–{end} {tr("of")} {count}</span>
    <div className="steps">{move('First page',0,'«')}{move('Previous page',index-1,'‹')}<span aria-live="polite">{index+1} / {last+1}</span>{move('Next page',index+1,'›')}{move('Last page',last,'»')}</div>
  </div>
  return {modes,shown,scope:pages?shown:items,scroller,pageKey,controls,pages}

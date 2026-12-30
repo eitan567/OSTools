@@ -1,7 +1,7 @@
 import {randomBytes,scryptSync,createCipheriv,createDecipheriv} from 'node:crypto'
 import type {DatabaseSync} from 'node:sqlite'
-const credentials=['ETSY_KEY','ETSY_SECRET','ADOBE_STOCK_KEY','VERTEX_SERVICE_JSON','VERTEX_ACCESS_TOKEN','VERTEX_API_KEY','GEMINI_API_KEY','OPENAI_API_KEY','ANTHROPIC_API_KEY','OPENROUTER_API_KEY','XAI_API_KEY','MISTRAL_API_KEY','GROQ_API_KEY','TOGETHER_API_KEY','CUSTOM_API_KEY','SFTP_PASSWORD']
-const publicKeys=['libraryNavigation','ETSY_CALLBACK','studioDefaults','vertexAuth','provider','model','size','target','view','density','GOOGLE_CLOUD_PROJECT','GOOGLE_CLOUD_LOCATION','CUSTOM_BASE_URL','SFTP_HOST','SFTP_PORT','SFTP_USER','SFTP_DIR','SFTP_FINGERPRINT']
+const credentials=['FAL_API_KEY','ETSY_KEY','ETSY_SECRET','ADOBE_STOCK_KEY','VERTEX_SERVICE_JSON','VERTEX_ACCESS_TOKEN','VERTEX_API_KEY','GEMINI_API_KEY','OPENAI_API_KEY','ANTHROPIC_API_KEY','OPENROUTER_API_KEY','XAI_API_KEY','MISTRAL_API_KEY','GROQ_API_KEY','TOGETHER_API_KEY','CUSTOM_API_KEY','SFTP_PASSWORD']
+const publicKeys=['language','libraryNavigation','ETSY_CALLBACK','studioDefaults','vertexAuth','provider','model','size','target','view','density','GOOGLE_CLOUD_PROJECT','GOOGLE_CLOUD_LOCATION','CUSTOM_BASE_URL','SFTP_HOST','SFTP_PORT','SFTP_USER','SFTP_DIR','SFTP_FINGERPRINT']
 type Values=Record<string,string>
 let session:{token:string,key:Buffer,expires:number}|undefined
 let failures=0,unlockAt=0
@@ -37,7 +37,7 @@ export function account(req:Request,db:DatabaseSync){
   if(!settings.model)settings.model='gemini-3.8-flash'
   if(!values.VERTEX_ACCESS_TOKEN&&!values.VERTEX_SERVICE_JSON&&!process.env.VERTEX_ACCESS_TOKEN)settings.vertexAuth='Google account'
  }
- return Response.json({edition,active:true,exists,settings,configured:credentials.filter(k=>values[k]||process.env[k])},{headers:{'Cache-Control':'no-store'}})
+ return Response.json({edition,active:true,exists,settings,configured:credentials.filter(k=>values[k]||process.env[k]||(k==="FAL_API_KEY"&&process.env.FAL_KEY))},{headers:{'Cache-Control':'no-store'}})
 }
 export async function manage(req:Request,db:DatabaseSync){
  if(Number(req.headers.get('content-length'))>64000)return error('Request too large')

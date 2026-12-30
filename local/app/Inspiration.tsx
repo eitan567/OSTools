@@ -1,4 +1,5 @@
 'use client'
+import {tr} from './language'
 import {useState} from 'react'
 
 const themes=[
@@ -28,22 +29,22 @@ export function Inspiration({call,apply,stock,writer,writerModel}:{call:(body:ob
    else{list(data);if(!data.length)warn('No ranked photos returned. Try a broader search.')}
   }catch(e){warn((e as Error).message)}finally{setBusy('')}
  }
- return <details className="inspire"><summary>Discover topics & styles</summary>
+ return <details className="inspire"><summary>{tr("Discover topics & styles")}</summary>
  <div className="topics">{themes.map(([cat],i)=><button key={cat} disabled={!!busy} aria-pressed={i===index} onClick={()=>{choose(i);setCustom('');clear()}}>{cat}</button>)}</div>
  <strong>{name}</strong><p>{style}</p>
- <small>Inspired by <a href={reports[source]} target="_blank" rel="noreferrer">{source?'Pinterest Predicts':'Adobe Creative Trends'} 2026</a> · Curated idea</small>
- <button onClick={()=>apply(style)}>Use this style</button>
- <label>Explore a subject<input maxLength={140} disabled={!!busy} placeholder={words} value={custom} onChange={e=>{setCustom(e.target.value);clear()}}/></label>
- <a href={search} target="_blank" rel="noreferrer">Adobe Stock · sort by downloads ↗</a>
- {stock?<button disabled={!!busy} onClick={()=>load('examples')}>Show ranked previews</button>:<small>Add a Stock API key in Settings → Creation for inline examples.</small>}
+ <small>{tr("Inspired by")} <a href={reports[source]} target="_blank" rel="noreferrer">{source?'Pinterest Predicts':'Adobe Creative Trends'} 2026</a> {tr("· Curated idea")}</small>
+ <button onClick={()=>apply(style)}>{tr("Use this style")}</button>
+ <label>{tr("Explore a subject")}<input maxLength={140} disabled={!!busy} placeholder={words} value={custom} onChange={e=>{setCustom(e.target.value);clear()}}/></label>
+ <a href={search} target="_blank" rel="noreferrer">{tr("Adobe Stock · sort by downloads ↗")}</a>
+ {stock?<button disabled={!!busy} onClick={()=>load('examples')}>{tr("Show ranked previews")}</button>:<small>{tr("Add a Stock API key in Settings → Creation for inline examples.")}</small>}
  <div className="examples">{samples.map((x,i)=><div key={x.link}>
  <a target="_blank" rel="noreferrer" href={x.link}><img src={x.src} referrerPolicy="no-referrer" alt={x.title}/>#{i+1} · Adobe Stock</a>
- <button onClick={()=>apply(style+'. Explore the general subject of '+x.title+' with an original scene and different composition. No names, logos or copied details.')}>Use subject & style</button></div>)}</div>
- <small>Live research sends this topic to {writer} / {writerModel||'choose a model'}. Search charges may apply.</small>
+ <button onClick={()=>apply(style+'. Explore the general subject of '+x.title+' with an original scene and different composition. No names, logos or copied details.')}>{tr("Use subject & style")}</button></div>)}</div>
+ <small>{tr("Live research sends this topic to")} {writer} / {writerModel||'choose a model'}{tr(". Search charges may apply.")}</small>
  <button disabled={!!busy||!writerModel} onClick={()=>load('research')}>{busy?'Loading…':'Research on the web'}</button>
  {error&&<div role="alert">{error}</div>}
  {info&&<div><p>{info.summary}</p>{info.sources.map((s,i)=><a key={i} href={s.url} target="_blank" rel="noreferrer">{s.title} ↗ </a>)}
  {info.suggestions&&<iframe title="Google Search suggestions" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={info.suggestions}/>}
- <button onClick={()=>apply('Develop original scenes from this research: '+info.summary)}>Use research for prompts</button></div>}
+ <button onClick={()=>apply('Develop original scenes from this research: '+info.summary)}>{tr("Use research for prompts")}</button></div>}
  </details>
 }

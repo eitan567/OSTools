@@ -193,6 +193,7 @@ export async function POST(req:Request){
     }
     const {action,product,shopId,callback,query,topic,plan,prompt,ratio,resolution,id,ids,changes,field,value,previous,title,category,keywords,issue,target=4,provider,model,size=1024,destination:confirmed}=await req.json()
     if(!Number.isInteger(target)||target<4||target>100)return fail('Invalid target')
+    if(action==='catalog'&&typeof provider==='string')return Response.json(await modelCatalog(provider,env))
     if(action==='shops')return Response.json(shops(env).map(({id,name,currency}:{id:string,name:string,currency:string})=>({id,name,currency})))
     if(action==='connectEtsy')return Response.json({url:connect(env)})
     const saveShop=(shop:any)=>{
@@ -332,4 +333,4 @@ export async function POST(req:Request){
     return Response.json({ok:true})
   }catch(e){if(e instanceof CloudError||e instanceof ProductError)return fail(e.message,422);console.error(e instanceof Error?e.name:'Batch error');return fail('Processing failed. Check file integrity and size limits.')}
 }
-import {generate,CloudError} from '../../cloud.mjs'
+import {generate,CloudError,modelCatalog} from '../../cloud.mjs'

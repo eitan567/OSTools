@@ -25,7 +25,8 @@ html body .entry{padding-top:calc(var(--ost-caption-height) + 15px)}
 html body .entry:before{content:"OSTools";position:fixed;top:0;left:0;right:0;background:#11151b;color:#dbe6f7;height:var(--ost-caption-height);font:600 14px/var(--ost-caption-height) 'Segoe UI',sans-serif;padding-left:16px;text-align:left;-webkit-app-region:drag;app-region:drag}
 #ost-caption{position:fixed;z-index:2147483646;top:0;right:0;height:var(--ost-caption-height);display:flex;align-items:stretch}
 #ost-caption button{display:grid;place-items:center;width:46px;height:100%;border-radius:0;background:#11151b;border:0;padding:0;color:#e1e5ed;font:10px 'Segoe Fluent Icons','Segoe MDL2 Assets';cursor:default}
-#ost-caption button:hover{background:#333a45}
+#ost-caption button{border-bottom:1px solid #2b3039;box-sizing:border-box;transition:none;appearance:none;user-select:none;touch-action:manipulation}
+#ost-caption button:hover{background:#525964}
 #ost-caption button:active{background:#444c58}
 #ost-caption button:last-child:hover{background:#c42b1c;color:white}
 #ost-caption button:last-child:active{background:#9e2218}
@@ -56,3 +57,5 @@ body:has(.entry):not(:has(#startup)) #ost-login-title{display:block;position:fix
 @media(max-width:530px){
  html body .desk .titlebar>label{width:calc(100vw - 250px)}
 }
+
+#ost-caption{direction:ltr}

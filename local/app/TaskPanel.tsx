@@ -1,3 +1,4 @@
+import {tr} from './language'
 import {useEffect,useRef,useState} from 'react'
 
 type Phase='Waiting'|'Running'|'Pausing'|'Paused'|'Stopping'|'Stopped'|'Done'|'Failed'
@@ -88,11 +89,11 @@ export function TaskPanel({queue}:{queue:ReturnType<typeof useTaskQueue>}){
  const {tasks,paused,toggle,cancel,count,clear}=queue
  return <div className="taskList">
  <div className="queueActions">
- <small>Keep this window open. Pause and stop take effect between requests.</small>
+ <small>{tr("Keep this window open. Pause and stop take effect between requests.")}</small>
  <button disabled={!paused&&!count} onClick={toggle}>{paused?'Resume':'Pause'}</button>
- <button disabled={!tasks.some(finished)} onClick={clear}>Clear finished</button>
+ <button disabled={!tasks.some(finished)} onClick={clear}>{tr("Clear finished")}</button>
  </div>
- {!tasks.length&&<p>Generation, analysis and upscaling jobs will appear here.</p>}
+ {!tasks.length&&<p>{tr("Generation, analysis and upscaling jobs will appear here.")}</p>}
  {tasks.map(task=><div className="job" key={task.id} data-phase={task.phase}>
  <div><strong>{task.label}</strong><small>{task.stage}</small></div>
  <div><span>{task.phase} · {task.done}/{task.total}</span>
