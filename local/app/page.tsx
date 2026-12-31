@@ -832,6 +832,12 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const [check,reportCheck]=useState<Check|null>(null)
  const blocked=busy||!chosen.length||chosen.some(r=>status(r)!=='Ready')
  const selectBox=(r:Row)=><input type="checkbox" aria-label={r.name} disabled={busy} checked={selected.includes(r.id)} onChange={e=>setSelected(e.target.checked?[...selected,r.id]:selected.filter(id=>id!==r.id))}/>
+ function libraryClick(event:React.MouseEvent<HTMLElement>,row:Row){
+  focusFile(row.id)
+  const target=event.target
+  // Only the layout surface itself opens details. Child controls keep their own actions.
+  if(target instanceof Element&&target.matches('tr,td,article,.assetText,.assetState,.assetInfo'))inspect(row)
+ }
  const picture=(r:Row)=><button className="picture" aria-label={'Preview '+r.name} onClick={e=>{e.stopPropagation();openFile(r)}}><img loading="lazy" alt="" src={preview(r.id)}/></button>
  const [renders,setRenders]=useState<Row[]>([])
  const [producing,setProducing]=useState(false)
@@ -1003,10 +1009,10 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  </div>
  {visible.length===0?null:view==='Table'?<div key={pageKey} ref={scroller} className="scroll"><table><thead><tr><th><input aria-label={pages?"Select page":"Select all results"} type="checkbox" checked={all} disabled={busy||!visible.length} onChange={()=>setSelected(all?selected.filter(id=>!scope.some(r=>r.id===id)):[...new Set([...selected,...scope.map(r=>r.id)])])}/></th>
    {['Image','Filename','Status','Size','Title','Keywords','Category'].map(h=><th key={h}>{tr(h)}</th>)}</tr></thead>
-   <tbody>{shown.map(r=><tr key={r.id} data-current={current?.id===r.id} onClick={()=>focusFile(r.id)} onDoubleClick={()=>openFile(r)} className={selected.includes(r.id)?"picked":""}><td>{selectBox(r)}</td>
+   <tbody>{shown.map(r=><tr key={r.id} data-current={current?.id===r.id} onClick={e=>libraryClick(e,r)} className={selected.includes(r.id)?"picked":""}><td>{selectBox(r)}</td>
    <td>{picture(r)}</td><td>{name(r)}</td><td><b data-ready={status(r)==='Ready'}>{tr(status(r))}</b><small>{r.issue||r.metadataSource?.toUpperCase()}</small></td>
-   <td>{r.width}×{r.height}<small>{(r.width*r.height/1e6).toFixed(2)} MP</small></td><td>{cell(r,'title')}</td><td>{cell(r,'keywords')}</td><td>{cell(r,'category')}</td></tr>)}</tbody></table></div>
-:<div key={pageKey} ref={scroller} className={view}>{shown.map(r=><article key={r.id} data-current={current?.id===r.id} onClick={()=>focusFile(r.id)} className={selected.includes(r.id)?'picked':''}>
+   <td><span>{r.width}×{r.height}</span><small>{(r.width*r.height/1e6).toFixed(2)} MP</small></td><td>{cell(r,'title')}</td><td>{cell(r,'keywords')}</td><td>{cell(r,'category')}</td></tr>)}</tbody></table></div>
+:<div key={pageKey} ref={scroller} className={view}>{shown.map(r=><article key={r.id} data-current={current?.id===r.id} onClick={e=>libraryClick(e,r)} className={selected.includes(r.id)?'picked':''}>
  {picture(r)}
  <div className="assetText">
   <div className="assetState">{selectBox(r)}<b data-ready={status(r)==='Ready'}>{tr(status(r))}</b><small>{r.metadataSource?.toUpperCase()}</small></div>
