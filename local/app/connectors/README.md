@@ -1,0 +1,19 @@
+# Desktop AI connectors
+
+Open Settings → AI models. Vision, generation and prompt planning are independent. Choose a separate generator for a Gemini + fal.ai workflow. The last vision model is remembered per provider. Disabling a connector keeps its credentials and blocks use after saving. Switch its assigned roles first.
+
+## Command-line tools on Windows
+
+Open CLI connections, sign in with the provider's own terminal and refresh. Codex and Claude support a local sign-in check. Gemini and Copilot report installation only. Test CLI sends a fixed text probe, which may consume quota. Use for prompts takes effect after saving. Set an optional model ID under Advanced. Preview prompts sends the brief to the selected provider. Image files are never attached to CLI requests.
+
+OSTools looks for native binaries on PATH and in the user's .local/bin, supported npm installations, the Codex Windows Store app and an app-specific directory. To install the tested optional tools separately on Windows x64 using modern npm, run in PowerShell
+
+    npm install --prefix "$env:LOCALAPPDATA/OSTools-Desktop/cli" --ignore-scripts --no-audit --save-exact @anthropic-ai/claude-code@2.1.358 @google/gemini-cli@0.74.1 @github/copilot@1.0.129
+
+Account terms, model access and usage charges depend on each provider. IDE extensions are independent. OSTools does not read their credentials.
+
+## Adding a connector
+
+Register a manifest in index.mjs. Use a stable id, protocol, key names, supported roles and image IDs. For an OpenAI-compatible chat service add a fixed HTTPS base to openai.mjs. For a new protocol implement its request and response adapters in cloud.mjs and add mocked provider tests. CLI binaries and arguments are limited to the fixed server-side commands in cli.mjs. Only include non-secret metadata in manifests. Rebuild the desktop app after changes.
+
+Run node --test provider.test.mjs cloud.test.mjs studio.test.mjs from local.

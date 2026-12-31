@@ -12,10 +12,9 @@ import {Children,isValidElement,useEffect,useRef,useState,useMemo} from 'react'
 import {TaskPanel,useTaskQueue,type Progress} from './TaskPanel'
 import {ProductStudio} from './ProductStudio'
 type Settings=Record<string,string>
-const cliWriters=['Codex CLI','Claude Code','Gemini CLI']
-const providers=['Vertex','VertexExpress','Gemini','OpenAI','Anthropic','OpenRouter','xAI','Mistral','Groq','Together','Custom']
+import {ConnectorManager} from './ConnectorManager'
+import {credentialFor,connector,providers,cliWriters,googleModels,configured as isConfigured,writerFor,disabledIds} from './connectors/index.mjs'
 const labels:Settings={en:'English',he:'עברית',Fal:'fal.ai','google/nano-banana-3':'Nano Banana 3 · Google','fal-ai/nano-banana-2':'Nano Banana 2','fal-ai/nano-banana-pro':'Nano Banana Pro','gemini-nano-banana-3':'Nano Banana 3','gpt-image-2.6-sunburst':'GPT-Image-2.6 Sunburst','gpt-image-2.6-flare':'GPT-Image-2.6 Flare',Vertex:'Google Vertex AI',VertexExpress:'Vertex AI Express',Custom:'OpenAI compatible'}
-const googleModels=['gemini-3.8-flash','gemini-3.5-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-4-argon']
 const defaults={language:'en',vertexAuth:'OAuth token',provider:'Vertex',size:'1024',target:'4',view:'Auto',density:'Comfortable',SFTP_PORT:'22',SFTP_DIR:'.',GOOGLE_CLOUD_LOCATION:'global'}
 const api='/api/batch'
 const version=manifest.version
@@ -133,18 +132,18 @@ function studioOptions(settings:Settings){
  try{return {...base,...JSON.parse(settings.studioDefaults||'{}')} as typeof base}catch{return base}
 }
 type Options=ReturnType<typeof studioOptions>
-function useCatalog(provider:string,enabled:boolean,version=0){
+function useCatalog(provider:string,enabled:boolean,version=0,role='vision'){
  const [list,setList]=useState<string[]>([]),[info,setInfo]=useState('')
  useEffect(()=>{
   let live=true
   setList([]);setInfo('')
-  if(!enabled||['Custom','Vertex','VertexExpress'].includes(provider))return
+  if(!enabled||!connector(provider)?.catalog)return
   setInfo(tr('Loading models…'))
-  request({action:'catalog',provider}).then(r=>r.json()).then((ids:string[])=>{
+  request({action:'catalog',provider,role}).then(r=>r.json()).then((ids:string[])=>{
    if(live){setList(ids);setInfo(provider==='Fal'?tr('Compatible fal.ai catalog · generation access not tested'):tr('Provider catalog')+' · '+ids.length+' '+tr('models · access may vary'))}
   }).catch(e=>{if(live)setInfo(e.message)})
   return ()=>{live=false}
- },[provider,enabled,version])
+ },[provider,enabled,version,role])
  return {list,info}
 }
 function Preferences({value:v,update,side}:{side?:"left"|"right",value:Options,update:(v:Options)=>void}){
@@ -206,37 +205,42 @@ function modelOptions(s:Settings){
  const legacy={generator,imageModel,writer,writerModel}
  try{return {...legacy,...JSON.parse(s.modelRoles||'{}')} as typeof legacy}catch{return legacy}
 }
-function ModelRoles({s,change,keysSet,field}:{s:Settings,keysSet:string[],change:(key:string,value:string)=>void,field:(key:string,name:string,secret?:boolean)=>React.ReactNode}){
+function ModelRoles({s,change,keysSet,field,version,save}:{version:number,save:()=>Promise<void>,s:Settings,keysSet:string[],change:(key:string,value:string)=>void,field:(key:string,name:string,secret?:boolean)=>React.ReactNode}){
  const options=modelOptions(s)
  const {generator,imageModel,writer,writerModel}=options
  const shared=generator==='Auto'
  const previous=useRef({generator:'Fal',imageModel:'Auto'})
  const resolved=resolveImage(s.provider,generator,shared&&imageChoices(s.provider).includes(s.model)?s.model:imageModel)
  const separate=resolved.provider!==s.provider
- const keyFor=(p:string)=>p==='VertexExpress'?'VERTEX_API_KEY':p==='Vertex'?(s.vertexAuth==='Service account JSON'?'VERTEX_SERVICE_JSON':'VERTEX_ACCESS_TOKEN'):p.toUpperCase()+'_API_KEY'
- const fal=useCatalog('Fal',generator==='Fal'&&keysSet.includes('FAL_API_KEY'))
- const choices=imageChoices(resolved.provider).filter(id=>generator!=='Fal'||!fal.list.length||fal.list.includes(id))
+ const keyFor=(p:string)=>credentialFor(p,s.vertexAuth)
+ const off=disabledIds(s)
+ const catalog=useCatalog(resolved.provider,!shared&&keysSet.includes(keyFor(generator)),version,'image')
+ const choices=imageChoices(resolved.provider).filter((id:string)=>!catalog.list.length||catalog.list.includes(id))
+ const textCatalog=useCatalog(writer,writer!=='Use vision provider'&&keysSet.includes(keyFor(writer)),version,'plan')
  const update=(v:Partial<typeof options>)=>change('modelRoles',JSON.stringify({...options,...v}))
- const [local,setLocal]=useState<string[]|null>(null)
- useEffect(()=>{let live=true;request({action:'cliStatus'}).then(r=>r.json()).then(ids=>{if(live)setLocal(ids)}).catch(()=>{if(live)setLocal([])});return()=>{live=false}},[])
  const cli=cliWriters.includes(writer)
  return <div className="modelRoles">
  <h3>{tr('Image generation')}</h3>
- <div className="roleSwitch">{[true,false].map(value=><button key={String(value)} aria-pressed={shared===value} onClick={()=>{if(value===shared)return;if(value)previous.current={generator,imageModel};update(value?{generator:'Auto',imageModel:'Auto'}:previous.current)}}>{tr(value?'Use vision connection':'Separate generator')}</button>)}</div>
+ <div className="roleSwitch">{[true,false].map(value=><button key={String(value)} disabled={!value&&imageProviders.every(id=>off.includes(id))} aria-pressed={shared===value} onClick={()=>{if(value===shared)return;if(value)previous.current={generator,imageModel};update(value?{generator:'Auto',imageModel:'Auto'}:off.includes(previous.current.generator)?{generator:imageProviders.find(id=>!off.includes(id))||'',imageModel:'Auto'}:previous.current)}}>{tr(value?'Use vision connection':'Separate generator')}</button>)}</div>
  {shared?<small>{resolved.model?tr('Uses the same credentials. Image endpoint')+' · '+resolved.provider+' / '+resolved.model:tr('This provider has no supported image generator. Choose a separate generator.')}</small>:<>
  <div className="roleFields">
- <div>{tr('Image provider')}<Choice label="Image provider" value={generator} options={imageProviders} change={generator=>update({generator,imageModel:'Auto'})}/></div>
+ <div>{tr('Image provider')}<Choice label="Image provider" value={generator} options={imageProviders.filter(id=>!off.includes(id))} change={generator=>update({generator,imageModel:'Auto'})}/></div>
  <div>{tr('Generation model')}<Choice label="Generation model" value={imageModel==='Auto'?resolved.model:imageModel} options={choices} change={imageModel=>update({imageModel})}/></div>
  </div>
  {separate&&(generator==='Vertex'?<small>{tr('Vertex uses the saved project and authentication.')}</small>:field(keyFor(generator),generator==='Fal'?'fal.ai API key':generator+' API key',true))}
- {generator==='Fal'&&<small>{fal.info||tr('Save the key to load the catalog.')}</small>}
+ {connector(generator)?.catalog&&<div className="catalogActions"><button onClick={save}>{tr('Save & load models')}</button><small role="status">{catalog.info||tr('Save the key to load the catalog.')}</small></div>}
+ {catalog.list.length>0&&!choices.includes(resolved.model)&&<small role="alert">{tr('Selected image model is missing from this catalog. Choose a listed model before generating.')}</small>}
  </>}
  <details><summary>{tr('Advanced · Prompt writer')} · {tr(writer)}</summary>
  <p>{tr('This step plans prompts only. It does not generate or analyze images.')}</p>
- <Choice label="Prompt provider" value={writer} options={['Use vision provider',...providers,...cliWriters]} change={writer=>update({writer,writerModel:''})}/>
- {cli?<small>{local===null?'…':local.includes(writer)?tr('CLI found · sign-in not verified'):tr('CLI not found on PATH. Install and sign in first.')} {tr('Uses the signed-in CLI and its default model for prompt planning only. Preview sends your brief to that tool. Usage limits apply.')}</small>:<>
+ <Choice label="Prompt provider" value={writer} options={['Use vision provider',...providers,...cliWriters].filter(id=>!off.includes(id))} change={writer=>update({writer,writerModel:''})}/>
+ {cli?<small>{tr('Uses the signed-in CLI and its default model for prompt planning only. Preview sends your brief to that tool. Usage limits apply.')}</small>:<>
  {writer!=='Use vision provider'&&writer!==s.provider&&writer!==generator&&writer!=='Vertex'&&field(keyFor(writer),writer+' API key',true)}
- <label>{tr('Text model ID')}<input value={writerModel} placeholder={s.model} onChange={e=>update({writerModel:e.target.value})}/></label></>}
+  {writer==='Custom'&&s.provider!=='Custom'&&field('CUSTOM_BASE_URL','HTTPS base URL')}
+ {textCatalog.list.length>0&&<Choice label="Text model ID" options={textCatalog.list} value={writerModel||'Choose model'} change={writerModel=>update({writerModel})}/>}
+ {writer!=='Use vision provider'&&connector(writer)?.catalog&&<button onClick={save}>{tr('Save & load models')}</button>}
+ {textCatalog.info&&<small>{textCatalog.info}</small>}</>}
+ <label>{tr('Text model ID')}<input dir="ltr" value={writerModel} placeholder={cli?'CLI default':writer===s.provider||writer==='Use vision provider'?s.model:tr('Choose model')} onChange={e=>update({writerModel:e.target.value})}/></label>
  </details>
  </div>
 }
@@ -244,14 +248,33 @@ function ModelRoles({s,change,keysSet,field}:{s:Settings,keysSet:string[],change
 function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck}:{initial:string,check:Check|null,reportCheck:(c:Check|null)=>void,settings:Settings,keysSet:string[],persist:(s:Settings)=>Promise<void>,close:()=>void}){
  const [s,set]=useState(settings),[tab,show]=useState(initial),[err,warn]=useState(''),[busy,wait]=useState(false)
  const [dirty,mark]=useState(false)
- const change=(k:string,v:string)=>{mark(true);set(old=>({...old,...(k==='provider'&&v!==old.provider?{model:''}:{}),[k]:v}))}
+ const roles=modelOptions(s)
+ const off=disabledIds(s)
+ const change=(k:string,v:string)=>{
+  mark(true)
+  set(old=>{
+   if(k!=='provider'||v===old.provider)return {...old,[k]:v}
+   let history:Settings={}
+   try{history=JSON.parse(old.visionModels||'{}')||{}}catch{}
+   const visionModels=JSON.stringify({...history,[old.provider]:old.model||''})
+   return {...old,provider:v,model:history[v]||'',visionModels}
+  })
+ }
  const field=(k:string,name:string,secret=false)=><label>{tr(name)}<input type={secret?'password':'text'} autoComplete={secret?'new-password':'off'} value={s[k]||''} placeholder={keysSet.includes(k)?tr('Configured · leave blank to keep'):''} onChange={e=>change(k,e.target.value)}/></label>
  const choice=(k:string,name:string,options:string[])=><div className="field">{tr(name)}<Choice label={name} value={s[k]} options={options} change={v=>change(k,v)}/></div>
  const browserAuth=s.provider==='Vertex'&&s.vertexAuth==='Google account'
  const [connecting,connect]=useState(false)
  const service=s.provider==='Vertex'&&s.vertexAuth==='Service account JSON'
- const credential=service?'VERTEX_SERVICE_JSON':s.provider==='Vertex'?'VERTEX_ACCESS_TOKEN':s.provider==='VertexExpress'?'VERTEX_API_KEY':s.provider.toUpperCase()+'_API_KEY'
+ const credential=credentialFor(s.provider,s.vertexAuth)
  const [version,reload]=useState(0)
+ async function saveConnections(){
+  wait(true);warn('')
+  try{
+   await persist(s)
+   set(old=>Object.fromEntries(Object.entries(old).filter(([k])=>!k.endsWith('_API_KEY')&&!['VERTEX_ACCESS_TOKEN','VERTEX_SERVICE_JSON'].includes(k))))
+   reload(i=>i+1);reportCheck(null)
+  }catch(e){warn((e as Error).message)}finally{wait(false)}
+ }
  const catalog=useCatalog(s.provider,tab==='AI models'&&keysSet.includes(credential),version)
  const models=catalog.list.length?catalog.list:['Vertex','VertexExpress'].includes(s.provider)?googleModels:[]
  const missing=[!s.model?.trim()&&'model ID',s.provider==='Vertex'&&!s.GOOGLE_CLOUD_PROJECT?.trim()&&'project ID',s.provider==='Custom'&&!s.CUSTOM_BASE_URL?.trim()&&'base URL',!browserAuth&&!s[credential]?.trim()&&!keysSet.includes(credential)&&(service?'service account JSON':s.provider==='Vertex'?'OAuth access token':'API key')].filter(Boolean)
@@ -286,8 +309,9 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  <details className="stockPreview"><summary>{tr('Preview examples')}</summary>
  {field('ADOBE_STOCK_KEY','Adobe Stock API key · optional previews',true)}</details>
  </div>:tab==='AI models'?<>
+ <ConnectorManager settings={s} keysSet={keysSet} change={change} call={request} active={[s.provider,roles.generator,roles.writer,...(studioOptions(s).autoScale?['Vertex']:[])]} writer={roles.writer} model={roles.writerModel} choose={writer=>change('modelRoles',JSON.stringify({...roles,writer,writerModel:''}))}/>
  <h3>{tr('Vision & metadata')}</h3>
- {choice('provider','Provider',providers)}
+ {choice('provider','Provider',providers.filter(id=>!off.includes(id)))}
  {s.provider==='Vertex'&&choice('vertexAuth','Authentication',['Google account','OAuth token','Service account JSON'])}
  {s.provider==='Vertex'&&<>{field('GOOGLE_CLOUD_PROJECT','Project ID')}{field('GOOGLE_CLOUD_LOCATION','Location')}</>}
  {s.provider==='Custom'&&field('CUSTOM_BASE_URL','HTTPS base URL')}
@@ -305,13 +329,10 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
   }catch{warn('Choose a valid Google service account JSON key.')}
  }}/>
  <small>{s[credential]?'Key selected':keysSet.includes(credential)?'Key configured':'Encrypted locally when saved'}</small></label>:field(credential,s.provider==='Vertex'?'Access token':'API key',true)}
- <div className="catalogActions">
- {s.provider!=='Custom'&&!s.provider.startsWith('Vertex')&&<button disabled={!s[credential]&&!keysSet.includes(credential)} onClick={async()=>{
-  wait(true);warn('')
-  try{await persist(s);set(old=>({...old,[credential]:''}));reload(i=>i+1);reportCheck(null)}catch(e){warn((e as Error).message)}finally{wait(false)}
- }}>{tr("Save & load models")}</button>}
+ {connector(s.provider)?.catalog&&<div className="catalogActions">
+ <button disabled={!s[credential]&&!keysSet.includes(credential)} onClick={saveConnections}>{tr("Save & load models")}</button>
  {catalog.info&&<small role="status">{catalog.info}</small>}
- </div>
+ </div>}
  <div className="visionFields">
  {!!models.length&&<div className="field">{tr("Vision models")}<Choice label="Vision models" options={models} value={models.includes(s.model)?s.model:'Choose model'} change={v=>change('model',v)}/></div>}
  {field('model','Vision model ID')}
@@ -325,7 +346,7 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  {browserAuth&&<button className="primary" disabled={busy||!!missing.length} onClick={()=>testModel(true)}>{tr("Sign in with Google")}</button>}{' '}
  <button disabled={busy||!!missing.length} onClick={()=>testModel()}>{tr("Save & test connection")}</button>
  </div>
- <ModelRoles s={s} change={change} keysSet={keysSet} field={field}/>
+ <ModelRoles version={version} save={saveConnections} s={s} change={change} keysSet={keysSet} field={field}/>
  </>:<>
  {field('SFTP_HOST','Server')}{field('SFTP_PORT','Port')}{field('SFTP_USER','Username')}{field('SFTP_PASSWORD','Password',true)}
  {field('SFTP_DIR','Remote folder')}{field('SFTP_FINGERPRINT','Host fingerprint (SHA256:…)')}
@@ -694,14 +715,13 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const {provider:generator,model:imageModel}=resolveImage(provider,roles.generator,roles.generator==='Auto'&&imageChoices(provider).includes(model)?model:roles.imageModel)
  const {ratio,resolution,autoMeta,autoScale,autoZip}=options
  const ideas=Number(options.ideas),variants=Number(options.variants),total=ideas*variants
- const writer=roles.writer==='Use vision provider'?provider:roles.writer
- const writerModel=cliWriters.includes(writer)?'CLI default':roles.writerModel.trim()||model.trim()
+ const {writer,writerModel}=writerFor(provider,model,roles)
  const plan={ideas,variants,brief,ratio,audience:options.audience,style:options.style,avoid:options.avoid}
  const needsPlan=!prompts.length&&(total>1||!brief.trim())
  const region=settings.GOOGLE_CLOUD_LOCATION&&settings.GOOGLE_CLOUD_LOCATION!=='global'?settings.GOOGLE_CLOUD_LOCATION:'us-central1'
- const vertexReady=!!settings.GOOGLE_CLOUD_PROJECT&&(settings.vertexAuth==='Google account'||keysSet.includes(settings.vertexAuth==='Service account JSON'?'VERTEX_SERVICE_JSON':'VERTEX_ACCESS_TOKEN'))
- const configured=(p:string)=>p==='Vertex'?vertexReady:keysSet.includes(p==='VertexExpress'?'VERTEX_API_KEY':p.toUpperCase()+'_API_KEY')
- const canPlan=cliWriters.includes(writer)||!!writerModel&&configured(writer)
+ const configured=(p:string)=>isConfigured(p,settings,keysSet)
+ const vertexReady=configured('Vertex')
+ const canPlan=cliWriters.includes(writer)?!disabledIds(settings).includes(writer):!!writerModel&&configured(writer)
  const validCount=Number.isInteger(total)&&total>=1&&total<=100
  const canCreate=!!imageModel&&configured(generator)&&(!autoMeta||!!model.trim()&&configured(provider))&&(!autoScale||vertexReady)&&(!needsPlan||canPlan)
  async function planBatch(task?:Progress):Promise<PlanItem[]>{

@@ -1,0 +1,50 @@
+import {useState,useEffect} from 'react'
+import {tr} from './language'
+import {cliWriters,connectors,disabledIds,configured} from './connectors/index.mjs'
+
+type Settings=Record<string,string>
+type Call=(body:object)=>Promise<Response>
+const states:Settings={missing:'Not installed',installed:'Installed · login unknown',signedIn:'Signed in locally',signedOut:'Sign-in required',unavailable:'Status unavailable',started:'Complete sign-in in the terminal, then refresh',verified:'Test request passed',unexpected:'Unexpected test response'}
+export function ConnectorManager({settings,keysSet,active,change,call,writer,choose,model}:{settings:Settings,keysSet:string[],active:string[],change:(key:string,value:string)=>void,call:Call,writer:string,choose:(id:string)=>void,model:string}){
+ const off:string[]=disabledIds(settings)
+ const [status,setStatus]=useState<Settings>({})
+ const [pending,setPending]=useState<Settings>({})
+ const [expanded,expand]=useState(cliWriters.includes(writer))
+ async function invoke(id:string,action:string){
+  setPending(old=>({...old,[id]:action}))
+  try{
+   const result=await (await call({action,provider:id,model:action==='cliProbe'&&id===writer?model:''})).json()
+   setStatus(old=>({...old,[id]:result.status}))
+  }catch(e){setStatus(old=>({...old,[id]:(e as Error).message}))}
+  finally{setPending(old=>({...old,[id]:''}))}
+ }
+ useEffect(()=>{
+  if(expanded)for(const id of cliWriters)if(!off.includes(id))void invoke(id,'cliCheck')
+ },[expanded])
+ useEffect(()=>{setStatus(old=>Object.fromEntries(Object.entries(old).filter(([,s])=>s!=='verified')))},[writer,model])
+ return <div className="connectorManager">
+ <details open={expanded} onToggle={e=>expand(e.currentTarget.open)}>
+ <summary>{tr('CLI connections')} · <bdi>{tr(writer)}</bdi></summary>
+ <p>{tr('Prompt planning only. Sign in using the provider window. Test sends a fixed text request and may use credits. No library images are sent.')}</p>
+ <div className="connectorGrid">{cliWriters.map(id=>{
+  const state=status[id],disabled=off.includes(id)
+  return <div className="connector" key={id}>
+  <strong dir="ltr">{id}</strong><small role="status">{disabled?tr('Disabled'):pending[id]?'…':tr(states[state]||state||'Refresh status')}</small>
+  <div>
+   <button disabled={disabled||!!pending[id]} onClick={()=>invoke(id,'cliCheck')}>{tr('Refresh status')}</button>
+   <button disabled={disabled||!!pending[id]||state==='missing'} onClick={()=>invoke(id,'cliLogin')}>{tr('Sign in')}</button>
+   <button disabled={disabled||!!pending[id]||state==='missing'} onClick={()=>invoke(id,'cliProbe')}>{tr('Test CLI')}</button>
+   <button aria-pressed={id===writer} disabled={disabled||!!pending[id]||(id!==writer&&state==='missing')} onClick={()=>choose(id===writer?'Use vision provider':id)}>{tr(id===writer?'Use vision provider':'Use for prompts')}</button>
+  </div></div>
+ })}</div></details>
+ <details><summary>{tr('Manage connectors')} · {connectors.length-off.length}/{connectors.length}</summary>
+ <p>{tr('Disabling preserves saved keys. Change assigned roles before disabling a connector.')}</p>
+ <div className="connectorGrid">{connectors.map(c=>{
+  const id=c.id,enabled=!off.includes(id)
+  return <label className="connector" key={id}>
+  <span><input type="checkbox" disabled={enabled&&active.includes(id)} checked={enabled} onChange={()=>change('disabledConnectors',JSON.stringify(enabled?[...off,id]:off.filter(x=>x!==id)))}/><bdi>{c.label}</bdi></span>
+  <small>{c.roles.map((r:string)=>tr(r==='image'?'Image generation':r==='plan'?'Prompts':'Vision & metadata')).join(' · ')}</small>
+  <small>{!enabled?tr('Disabled'):active.includes(id)?tr('Assigned'):c.protocol==='cli'?'CLI':configured(id,settings,keysSet)?tr('Configured'):tr('Not configured')}</small>
+  </label>
+ })}</div></details></div>
+}

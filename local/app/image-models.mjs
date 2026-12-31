@@ -1,7 +1,5 @@
-export const imageProviders=['Fal','Gemini','Vertex','VertexExpress','OpenAI']
-export const imageChoices=provider=>provider==='Fal'?['google/nano-banana-3','fal-ai/nano-banana-2','fal-ai/nano-banana-pro']:provider==='OpenAI'
- ? ['gpt-image-2.6-sunburst','gpt-image-2.6-flare']
- : imageProviders.includes(provider)?['gemini-nano-banana-3','gemini-3.1-flash-image','gemini-3-pro-image']:[]
+import {imageChoices} from './connectors/index.mjs'
+export {imageChoices,imageProviders} from './connectors/index.mjs'
 export function resolveImage(vision,provider,model){
  const source=!provider||provider==='Auto'?vision:provider
  const choices=imageChoices(source)

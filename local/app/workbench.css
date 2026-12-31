@@ -516,3 +516,15 @@ html[dir=rtl] .shell :is(.desk,dialog .fields) details:not([open])>summary::befo
 .shell dialog .fields input:placeholder-shown::placeholder{unicode-bidi:plaintext}
 html[dir=rtl] .shell dialog .fields input[type=password]:placeholder-shown{text-align:right}
 @media(max-width:660px){.shell dialog .fields,.shell dialog .fields>.studio{grid-template-columns:minmax(0,1fr)}}
+
+.connectorManager{grid-column:1/-1;display:grid;gap:6px;min-width:0}
+.connectorManager summary{padding:10px;background:#242d39;border-radius:5px;font-weight:600}
+.connectorManager p{color:#acb8c9}
+.connectorGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:8px;margin-block:10px}
+.connectorGrid .connector{display:grid;align-content:start;gap:6px;border:1px solid var(--edge);padding:12px;border-radius:5px;overflow-wrap:anywhere;min-width:0}
+.connectorGrid .connector :is(div,span){display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.shell dialog .connectorGrid .connector input{margin:0;padding:0;width:16px;height:16px}
+.shell dialog .connectorGrid button{font-size:12px;padding:5px 8px}
+.shell dialog .connectorGrid small{border:none;margin:0;padding:0}
+.connectorGrid strong{text-align:inherit}
+.connectorGrid .connector button[aria-pressed=true]{border-color:#529fea}

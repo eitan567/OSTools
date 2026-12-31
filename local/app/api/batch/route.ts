@@ -191,13 +191,23 @@ export async function POST(req:Request){
       if(/\.zip$/i.test(name))await archive(bytes,accept);else await accept(bytes,name)
       return Response.json({added,duplicates,errors,...(includeIds?{imported}:{})})
     }
-    const {action,product,shopId,callback,query,topic,plan,prompt,ratio,resolution,id,ids,changes,field,value,previous,title,category,keywords,issue,target=4,provider,model,size=1024,destination:confirmed}=await req.json()
+    const {action,role,product,shopId,callback,query,topic,plan,prompt,ratio,resolution,id,ids,changes,field,value,previous,title,category,keywords,issue,target=4,provider,model,size=1024,destination:confirmed}=await req.json()
     if(!Number.isInteger(target)||target<4||target>100)return fail('Invalid target')
+    if(action==='cliLogin'||action==='cliCheck'||action==='cliProbe'){
+      if(!process.env.OST_DESKTOP||!cliWriters.includes(provider)||disabledIds(env).includes(provider))return fail('Unavailable CLI')
+      const {cliLogin,cliStatus,cliRun}=await import('../../cli.mjs')
+      try{
+        if(action==='cliLogin'){await cliLogin(provider);return Response.json({status:'started'})}
+        if(action==='cliCheck')return Response.json({status:await cliStatus(provider)})
+        const answer=await cliRun(provider,'Return exactly this JSON and nothing else: {"result":"OST_OK"}. Do not use any tools.',model||'')
+        return Response.json({status:/"result"\s*:\s*"OST_OK"/.test(answer)?'verified':'unexpected'})
+      }catch{return fail('CLI request failed. Check installation, login and model.',400)}
+    }
     if(action==='cliStatus'){
       const {availableWriters}=await import('../../cli.mjs')
       return Response.json(process.env.OST_DESKTOP?availableWriters():[])
     }
-    if(action==='catalog'&&typeof provider==='string')return Response.json(await modelCatalog(provider,env))
+    if(action==='catalog'&&typeof provider==='string')return Response.json(await modelCatalog(provider,env,fetch,role))
     if(action==='shops')return Response.json(shops(env).map(({id,name,currency}:{id:string,name:string,currency:string})=>({id,name,currency})))
     if(action==='connectEtsy')return Response.json({url:connect(env)})
     const saveShop=(shop:any)=>{
@@ -229,6 +239,7 @@ export async function POST(req:Request){
       if(!authorized(req)||!shop||product.confirmId!==shop.id)return fail('Confirm a destination shop first.')
       return Response.json(await draft(env,shop,product,pack,saveShop))
     }
+    if((action==='research'||action==='googleLogin')&&disabledIds(env).includes(action==='googleLogin'?'Vertex':provider))return fail('Connector disabled in AI models.')
     if(action==='research')return Response.json(await research(provider,model,topic,env))
     if(action==='examples')return Response.json(await examples(query,env))
     if(action==='plan'){
@@ -337,4 +348,5 @@ export async function POST(req:Request){
     return Response.json({ok:true})
   }catch(e){if(e instanceof CloudError||e instanceof ProductError)return fail(e.message,422);console.error(e instanceof Error?e.name:'Batch error');return fail('Processing failed. Check file integrity and size limits.')}
 }
+import {disabledIds,cliWriters} from '../../connectors/index.mjs'
 import {generate,CloudError,modelCatalog} from '../../cloud.mjs'
