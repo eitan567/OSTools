@@ -604,3 +604,70 @@ html[dir=rtl] .desk .foot .aboutBadge{direction:ltr;border-left:0;border-right:1
 .shell dialog .connectorGrid .connector .choice .options{display:flex;position:static;flex-direction:column;align-items:stretch;flex-wrap:nowrap;max-height:170px;overflow:auto;gap:0;width:100%;transform:none}
 .shell dialog .connectorGrid .connector .options button{flex:none;text-align:left;direction:ltr}
 .shell dialog .connectorGrid .connector input[type=password]{width:100%;height:auto;padding:8px}
+
+.shell dialog:has(.providerHub){width:min(96vw,1070px);max-width:96vw}
+.providerHub{grid-column:1/-1;min-width:0;container-type:inline-size;font-size:13px}
+.providerHub .activeMap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.shell dialog .activeMap button{display:grid;gap:4px;text-align:start;padding:10px;min-width:0;overflow-wrap:anywhere}
+.providerHub .activeMap strong{color:#8ac5ff}
+.providerHub .activeMap bdi{font-size:13px}
+.providerHub .activeMap small bdi{font-size:12px}
+.providerHub .splitNote{color:#ffd696;margin:8px 0}
+.providerHub .providerSplit{display:grid;grid-template-columns:minmax(160px,22%) minmax(0,1fr);margin-top:14px;border:1px solid #354254;border-radius:6px}
+.providerSplit aside{background:#151b23;padding:10px;border-inline-end:1px solid #354254}
+.providerHub .shelfTitle,.providerHub .ways,.providerHub .vendor div{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.providerHub .shelfTitle{font-size:15px;font-weight:600;justify-content:space-between;margin-bottom:8px}
+.shell dialog .providerHub button{font-size:13px;padding:6px 10px}
+.shell dialog .providerHub .vendor,.shell dialog .addList button{display:block;width:100%;text-align:start;margin:4px 0;border-color:transparent}
+.shell dialog .providerHub .vendor[aria-pressed=true],.shell dialog .ways button[aria-pressed=true]{border-color:#6aa3db}
+.providerHub .vendor bdi{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
+.providerHub .taskBadge{display:inline-block;background:#193d39;color:#95e7c9;font-size:12px;line-height:1.6;padding:1px 6px;border-radius:4px;width:fit-content}
+.providerHub .vendorBody{min-width:0;padding:14px}
+.providerHub .providerAuth,.providerHub .pickLine{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:end;margin:12px 0}
+.providerHub .providerAuth button,.providerHub .pickLine>button{min-height:38px}
+.providerHub .providerAuth:empty,.providerHub .vendorBody>small:empty{display:none}
+.providerHub .pickLine{grid-template-columns:minmax(130px,1fr) minmax(150px,1.5fr) auto;margin:5px 0}
+.providerHub .pickLine>div,.providerHub .providerAuth>*{min-width:0}
+.providerHub .pickLine input{height:38px}
+.providerHub .bindRow{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(78px,auto) 32px;gap:7px;align-items:center;padding:8px;border-bottom:1px solid #354254;overflow-wrap:anywhere}
+.providerHub .bindHead{color:#acbdd0;background:#252e3b;font-size:12px;margin-top:12px}
+.providerHub .bindRow bdi,.providerHub .activeMap button>bdi{text-align:left}
+.shell dialog .providerHub .manualID{border:0;background:transparent;color:#93c7ff;padding:4px 0}
+.providerHub .verify{margin-top:12px}
+.providerHub summary{cursor:pointer}
+.providerHub .connectorManager summary{font-size:12px;padding:6px 8px}
+.providerHub .vendorBody h3{margin:14px 0 6px;font-size:14px}
+.providerHub .vendorBody small{display:block;margin:6px 0;overflow-wrap:anywhere}
+@container(max-width:740px){
+ .providerHub .activeMap{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .providerHub .providerSplit{grid-template-columns:minmax(0,1fr)}
+ .providerHub aside{display:flex;flex-wrap:wrap;gap:4px}
+ .providerHub .shelfTitle,.providerHub .addList{width:100%}
+ .shell dialog .providerHub .vendor{width:auto;flex:1 1 120px}
+}
+@container(max-width:520px){
+ .providerHub .pickLine,.providerHub .providerAuth{grid-template-columns:minmax(0,1fr)}
+ .providerHub .bindRow{grid-template-columns:minmax(0,1fr) auto 32px}
+ .providerHub .bindRow>:first-child{grid-column:1/-1}
+ .providerHub .bindHead{display:none}
+}
+.shell dialog .providerHub{background:#1d232d;border:0;border-radius:0;box-shadow:none;overflow:visible}
+.shell dialog .providerHub>h3{display:none}
+.shell dialog .providerHub .activeMap button{gap:0;padding:7px 10px}
+.shell dialog .providerHub .activeMap small{margin:0}
+.shell dialog .providerHub .vendorBody{padding:10px 13px}
+.shell dialog .providerHub .providerAuth{margin:8px 0}
+.shell dialog .providerHub .vendorBody h3{margin:8px 0 0}
+.shell dialog .providerHub .bindRow{padding:6px 8px}
+.shell dialog .providerHub .vendorBody .choice .options{background:#141b24;z-index:10}
+.shell dialog .providerHub .vendorBody .choice .options button{display:block;width:100%}
+.shell dialog .providerHub .providerAuth input,.shell dialog .providerHub .pickLine input{direction:ltr;text-align:left}
+
+.providerHub .authFold{margin:7px 0}
+.providerHub .authFold summary{color:#a8c8e9;font-size:13px;padding:4px 0}
+.providerHub .bindRow bdi small{margin:0;font-size:11px;color:#a0bbd6}
+.providerHub .vendorBody .bindRow bdi small{margin:0}
+.shell dialog .providerHub .activeMap button:hover,.shell dialog .providerHub .vendor:hover{border-color:#71b7ff}
+.providerHub .vendorBody .bindRow button{padding:4px 7px}
+.providerHub .vendorBody .manualID{float:inline-end}
+.providerHub .vendorBody .bindHead{clear:both}

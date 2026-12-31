@@ -348,8 +348,8 @@ export async function POST(req:Request){
         const before=[snapshot.title,snapshot.category,snapshot.keywords,snapshot.metadataSource]
         if(action==='cloud'&&previous&&JSON.stringify(previous)!==JSON.stringify(before))return fail('Metadata changed while waiting. Review the image before analyzing again.',409)
         const preview=await sharp(file(id)).resize(size,size,{fit:'inside',withoutEnlargement:true}).jpeg({quality:85}).toBuffer()
-        const meta=await generate(provider,model,preview,env,fetch,action==='suggest'?field:'')
-        if(!('title' in meta))return fail('Invalid metadata')
+        const meta=await analyzeAsset(provider,model,preview,env,fetch,action==='suggest'?field:'')
+        if(!('title' in meta)||typeof meta.title!=='string'||typeof meta.category!=='number'||typeof meta.keywords!=='string')return fail('Invalid metadata')
         if(action==='suggest')return Response.json({value:meta[field as keyof typeof meta]})
         const saved=db().prepare("UPDATE assets SET title=?,category=?,keywords=?,issue='',metadataSource='cloud' WHERE id=? AND title IS ? AND category IS ? AND keywords IS ? AND metadataSource IS ?").run(meta.title,meta.category,meta.keywords,id,...before)
         if(!saved.changes)return fail('Metadata was edited during analysis. Your edits were preserved.',409)
@@ -371,3 +371,5 @@ export async function POST(req:Request){
 }
 import {roleEnabled,disabledIds,cliWriters} from '../../connectors/index.mjs'
 import {generate,CloudError,modelCatalog} from '../../cloud.mjs'
+
+import {analyzeAsset} from '../../cloud.mjs'
