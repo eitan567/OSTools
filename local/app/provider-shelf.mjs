@@ -2,17 +2,18 @@ import {connector,connectors,metadataRole,writerFor,roleEnabled,imageChoices} fr
 import {resolveImage} from './image-models.mjs'
 
 const families={
- Google:['Gemini','Vertex','VertexExpress','Antigravity CLI','Gemini CLI'],
+ Google:['Gemini','Flow','Vertex','VertexExpress','Antigravity CLI','Gemini CLI'],
  OpenAI:['OpenAI','Codex CLI'],Anthropic:['Anthropic','Claude Code'],
  GitHub:['GitHub Copilot'],'fal.ai':['Fal']
 }
 export const family=id=>Object.keys(families).find(name=>families[name].includes(id))||connector(id)?.label||id
 export const methods=name=>connectors.map(c=>c.id).filter(id=>family(id)===name)
 export const providersList=Array.from(new Set(connectors.map(c=>family(c.id))))
-export const method=id=>connector(id)?.protocol==='cli'?id:id==='Gemini'?'Gemini API':id==='Vertex'?'Vertex AI':id==='VertexExpress'?'Vertex AI Express':id==='Custom'?'OpenAI compatible':family(id)+' API'
+export const method=id=>id==='Flow'?'Google Flow Browser':connector(id)?.protocol==='cli'?id:id==='Gemini'?'Gemini API':id==='Vertex'?'Vertex AI':id==='VertexExpress'?'Vertex AI Express':id==='Custom'?'OpenAI compatible':family(id)+' API'
 export const tasks=['plan','image','vision','metadata']
 export const permitted=(s,id,task)=>tasks.includes(task)&&roleEnabled(id,task==='metadata'?metadataRole(id):task,s)
 export const equal=(a,b)=>a?.id===b?.id&&a?.model===b?.model&&a?.task===b?.task
+export const unassigned=(s,task)=>(s.unassignedTasks||'').split(',').includes(task)
 export function assignments(s,roles){
  const {writer,writerModel}=writerFor(s.provider,s.model,roles)
  const img=resolveImage(s.provider,roles.generator,roles.generator==='Auto'&&roles.imageModel==='Auto'&&imageChoices(s.provider).includes(s.model)?s.model:roles.imageModel)
@@ -21,7 +22,7 @@ export function assignments(s,roles){
   {task:'image',id:img.provider,model:img.model},
   {task:'vision',id:s.provider,model:s.model},
   {task:'metadata',id:s.metadataProvider||s.provider,model:s.metadataModel||s.model}
- ]
+ ].map(r=>unassigned(s,r.task)?{...r,model:''}:r)
 }
 export function inventory(s,current,keys){
  let data={}
@@ -40,6 +41,17 @@ export function activate(s,current,row){
   generator:image.model?image.id:'Auto',imageModel:image.model||'Auto',
   writer:plan.model?plan.id:'Use vision provider',writerModel:plan.model==='CLI default'?'':plan.model
  })
- return {...s,provider:vision.id,model:vision.model,modelRoles,
+ return {...s,unassignedTasks:tasks.filter(t=>t!==row.task&&unassigned(s,t)).join(','),provider:vision.id,model:vision.model,modelRoles,
   metadataProvider:meta.model?meta.id:'',metadataModel:meta.model||''}
+}
+
+export function revise(s,current,shelf,old,next){
+ if(!shelf.rows.some(r=>equal(r,old)))throw Error('Missing assignment')
+ if(next&&(!permitted(s,next.id,next.task)||!next.model.trim()||shelf.rows.some(r=>equal(r,next))))throw Error('Invalid assignment')
+ const active=current.some(r=>equal(r,old))
+ let result=active&&next?activate(s,current,next):{...s}
+ if(active&&next?.task!==old.task)result.unassignedTasks=tasks.filter(t=>t===old.task||unassigned(result,t)).join(',')
+ const rows=shelf.rows.filter(r=>!equal(r,old))
+ if(next)rows.push(next)
+ return {...result,providerShelf:JSON.stringify({...shelf,rows})}
 }

@@ -18,6 +18,7 @@ export function openSize(ratio,resolution){
 export function outputOptions(provider,model){
  const ratios=['4:3','3:4','1:1','16:9','9:16','3:2','2:3']
  const sizes=['1K','2K','4K']
+ if(provider==='Flow')return {ratios:[...ratios,'5:4','4:5'],sizes:['1K','2K'],promptOnly:true}
  if(provider==='Fal'){
   ratios.push('5:4','4:5','21:9','4:1','1:4','8:1','1:8','auto')
   if(model==='google/nano-banana-3')sizes.push('8K')

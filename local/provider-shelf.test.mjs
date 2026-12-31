@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {assignments,activate,inventory,methods,permitted} from './app/provider-shelf.mjs'
-import {analyzeAsset} from './app/cloud.mjs'
+import {assignments,activate,revise,inventory,methods,permitted} from './app/provider-shelf.mjs'
+import {analyzeAsset,createImage} from './app/cloud.mjs'
 const s={provider:'Gemini',model:'gemini-3.5-flash-lite'}
 const roles={writer:'Use vision provider',writerModel:'',generator:'Fal',imageModel:'google/nano-banana-3'}
 test('Provider selection and task assignment are independent',()=>{
@@ -43,4 +43,39 @@ test('One request for shared model, only description reaches second model',async
  assert(JSON.stringify(calls[2]).includes('A blue sea with waves'))
  await assert.rejects(analyzeAsset('Gemini',s.model,data,{...env,disabledConnectors:'["OpenAI"]'},send),/disabled/)
  assert.equal(calls.length,3)
+})
+
+test('Active edits replace the row, removal survives reopening and unrelated activation',()=>{
+ const current=assignments(s,roles)
+ const replacement={...current[0],model:'new-model'}
+ const edited=revise(s,current,inventory(s,current,[]),current[0],replacement)
+ const next=assignments(edited,JSON.parse(edited.modelRoles))
+ assert.deepEqual(next[0],replacement)
+ const rows=inventory(edited,next,[])
+ assert.equal(rows.rows.length,4)
+ const removed=revise(edited,next,rows,next[0],null)
+ const reopened=assignments(removed,JSON.parse(removed.modelRoles))
+ assert.equal(reopened[0].model,'')
+ assert.equal(inventory(removed,reopened,[]).rows.length,3)
+ const other=activate(removed,reopened,current[1])
+ assert.equal(assignments(other,JSON.parse(other.modelRoles))[0].model,'')
+ assert.equal(activate(other,reopened,current[0]).unassignedTasks,'')
+})
+test('Inactive changes do not affect routing and duplicate rows are rejected',()=>{
+ const current=assignments(s,roles)
+ const extra={...current[2],model:'other'}
+ const shelf={names:['Google'],rows:[...current,extra]}
+ assert.throws(()=>revise(s,current,shelf,extra,current[2]))
+ const result=revise(s,current,shelf,extra,null)
+ assert.deepEqual(assignments(result,roles),current)
+ assert.equal(inventory(result,current,[]).rows.length,4)
+})
+test('Flow browser is only for images and never calls a cloud adapter',async()=>{
+ assert(permitted(s,'Flow','image'))
+ assert(!permitted(s,'Flow','vision'))
+ const current=assignments(s,roles)
+ const row={task:'image',id:'Flow',model:'nano-banana-3'}
+ const saved=activate(s,current,row)
+ assert.deepEqual(assignments(saved,JSON.parse(saved.modelRoles))[1],row)
+ await assert.rejects(createImage('Flow',row.model,'sample','1:1','1K',{},()=>assert.fail()),/browser/)
 })

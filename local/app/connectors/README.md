@@ -39,3 +39,7 @@ For fal.ai the adapter supplies aspect_ratio and resolution directly. Nano Banan
 CLI model selection uses Codex app-server model/list, Claude Code initialization, Copilot ACP, Antigravity account data or the saved Gemini API key. Discovery does not run inference. CLI default leaves model selection to the installed client. A catalog entry does not guarantee task access.
 
 For Codex and Antigravity image jobs the selected model directs the image tool. Size and aspect ratio are prompt requests. Import accepts one fresh image from the matching session directory and ignores paths in model replies.
+
+Google Flow Browser is an assisted desktop workflow. The user copies up to four numbered prompts to Flow, checks the account and quota, submits there and selects downloaded results. No API key, browser cookies or session data are read. Imported files enter the generated library and use the selected processing options. Output dimensions are requests only.
+
+The unassignedTasks preference records explicit removals independently of legacy provider defaults. Clearing an active assignment blocks that task until another row is activated.

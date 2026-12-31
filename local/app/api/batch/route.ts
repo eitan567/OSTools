@@ -1,3 +1,5 @@
+import {execFile} from 'node:child_process'
+import {unassigned} from '../../provider-shelf.mjs'
 import {ProductError,prepareProduct,sellerKit} from '../../products.mjs'
 import {shops,connect,finish,draft,shopOverview} from '../../etsy.mjs'
 import {storeConnections} from '../../vault'
@@ -198,6 +200,12 @@ export async function POST(req:Request){
         return Response.json(importRows(db(),inputs,includeIds))
       }catch(error){return fail(error instanceof CsvError?error.message:'Check CSV columns, format and 5000 row limit. No metadata changed.')}
     }
+    if(new URL(req.url).searchParams.has('flowResult')){
+      if(!process.env.OST_DESKTOP||!roleEnabled('Flow','image',env)||unassigned(env,'image'))return fail('Flow unavailable')
+      const length=Number(req.headers.get('content-length'))
+      if(!length||length>limit)return fail('Maximum image size is 45 MB',413)
+      return await generated(await req.arrayBuffer().then(b=>Buffer.from(b)),false)
+    }
     if(name){
       const max=/\.zip$/i.test(name)?512e6:limit
       if(!Number(req.headers.get('content-length'))||Number(req.headers.get('content-length'))>max)return fail('File exceeds size limit',413)
@@ -210,6 +218,14 @@ export async function POST(req:Request){
     }
     const {action,role,product,shopId,callback,query,topic,plan,prompt,ratio,resolution,id,ids,changes,field,value,previous,title,category,keywords,issue,target=4,provider,model,size=1024,destination:confirmed}=await req.json()
     if(!Number.isInteger(target)||target<4||target>100)return fail('Invalid target')
+    if((action==='plan'||action==='research')&&unassigned(env,'plan')||(action==='createImage'||action==='openFlow')&&unassigned(env,'image')||['cloud','suggest'].includes(action)&&(unassigned(env,'vision')||unassigned(env,'metadata')))return fail('Assign a model to this task first.')
+    if(action==='openFlow'){
+      if(!process.env.OST_DESKTOP||!roleEnabled('Flow','image',env))return fail('Flow unavailable')
+      const url='https://flow.google.com/'
+      const win=process.platform==='win32'
+      await new Promise<void>((ok,no)=>execFile(win?resolve(process.env.SystemRoot||'C:/Windows','System32','rundll32.exe'):process.platform==='darwin'?'open':'xdg-open',win?['url.dll,FileProtocolHandler',url]:[url],{windowsHide:true,timeout:15000},err=>err?no(err):ok()))
+      return Response.json({ok:true})
+    }
     if(action==='cliLogin'||action==='cliCheck'||action==='cliProbe'){
       if(!process.env.OST_DESKTOP||!cliWriters.includes(provider)||disabledIds(env).includes(provider))return fail('Unavailable CLI')
       const {cliLogin,cliStatus,cliRun,agyAccount,cliCatalog}=await import('../../cli.mjs')
@@ -288,9 +304,12 @@ export async function POST(req:Request){
     }
     if(action==='createImage'){
       const bytes=await createImage(provider,model,prompt,ratio,resolution,env)
+      return await generated(bytes,resolution==='8K')
+    }
+    async function generated(bytes:Buffer,large:boolean){
       const imported:string[]=[]
       const original='generated-'+createHash('sha256').update(bytes).digest('hex').slice(0,12)+'.jpg'
-      const added=await ingest(bytes,original,imported,resolution==='8K')
+      const added=await ingest(bytes,original,imported,large)
       if(added)db().prepare("UPDATE assets SET generated='ai', generatedAt=? WHERE id=?").run(Date.now(),imported[0])
       return Response.json({row:lookup(imported[0]),added})
     }

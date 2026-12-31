@@ -121,6 +121,7 @@ export async function createImage(provider,model,prompt,ratio,resolution,env=pro
  model=selected.model
  if(!model)throw new CloudError('Select a supported image provider and generation model.')
  const adapter=requireRole(provider,'image',env)
+ if(adapter.protocol==='browser')throw new CloudError('Use the Flow browser import dialog.')
  const {ratios,sizes}=outputOptions(provider,model)
  if(typeof prompt!=='string'||!prompt.trim()||prompt.length>4000||
  !ratios.includes(ratio)||!sizes.includes(resolution))throw new CloudError('Check prompt, image model, ratio and resolution.')

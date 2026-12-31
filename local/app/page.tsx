@@ -16,7 +16,7 @@ import {ProductWizard} from './ProductWizard'
 import {QueueBanner,TaskPanel,useTaskQueue,type Progress} from './TaskPanel'
 import {ProductStudio} from './ProductStudio'
 type Settings=Record<string,string>
-import {family,method,methods,providersList,assignments,inventory,activate,equal,tasks,permitted} from './provider-shelf.mjs'
+import {family,method,methods,providersList,assignments,inventory,activate,revise,unassigned,equal,tasks,permitted} from './provider-shelf.mjs'
 import {ConnectorManager,type CliCatalog} from './ConnectorManager'
 import {credentialFor,connector,providers,cliWriters,googleModels,configured as isConfigured,writerFor,roleEnabled} from './connectors/index.mjs'
 const labels:Settings={en:'English',he:'עברית',Fal:'fal.ai','google/nano-banana-3':'Nano Banana 3 · Google','fal-ai/nano-banana-2':'Nano Banana 2','fal-ai/nano-banana-pro':'Nano Banana Pro','gemini-nano-banana-3':'Nano Banana 3','gpt-image-2.6-sunburst':'GPT-Image-2.6 Sunburst','gpt-image-2.6-flare':'GPT-Image-2.6 Flare',Vertex:'Google Vertex AI',VertexExpress:'Vertex AI Express',Custom:'OpenAI compatible'}
@@ -48,6 +48,7 @@ function About({edition}:{edition:string}){
 }
 
 function Brand(){return <strong className="brand"><i/>OSTools</strong>}
+const displayModel=(v:string)=>v==='CLI default'||v==='image-generator'?tr('Automatic · provider default'):v==='nano-banana-3'?'Nano Banana 3':v==='nano-banana-2.1'?'Nano Banana 2.1':v==='nano-banana-2-lite'?'Nano Banana 2 Lite':v
 function Choice({value,options,change,label,names={}}:{names?:Settings,value:string,options:string[],change:(s:string)=>void,label:string}){
  const [open,toggle]=useState(false)
  const menu=useRef<HTMLDivElement>(null)
@@ -72,8 +73,8 @@ function Choice({value,options,change,label,names={}}:{names?:Settings,value:str
   return ()=>window.removeEventListener('resize',place)
  },[open])
  return <div className="choice" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();toggle(false)}}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))toggle(false)}}>
- <button type="button" aria-label={tr(label)} aria-expanded={open} onClick={()=>toggle(!open)}><bdi>{names[value]||labels[value]||tr(value)}</bdi></button>
- {open&&<div className="options" ref={menu}>{options.map(s=><button type="button" key={s} aria-pressed={s===value} onClick={()=>{change(s);toggle(false)}}><bdi>{names[s]||labels[s]||tr(s)}</bdi></button>)}</div>}</div>
+ <button type="button" aria-label={tr(label)} aria-expanded={open} onClick={()=>toggle(!open)}><bdi>{names[value]||labels[value]||tr(displayModel(value))}</bdi></button>
+ {open&&<div className="options" ref={menu}>{options.map(s=><button type="button" key={s} aria-pressed={s===value} onClick={()=>{change(s);toggle(false)}}><bdi>{names[s]||labels[s]||tr(displayModel(s))}</bdi></button>)}</div>}</div>
 }
 function Modal({title,close,children}:{title:string,close:()=>void,children:React.ReactNode}){
  const ref=useRef<HTMLDialogElement>(null)
@@ -152,7 +153,7 @@ function useCatalog(provider:string,enabled:boolean,version=0,role='vision'){
  return {list,info}
 }
 function Preferences({value:v,update,side,source,image}:{source:string,image:string,side?:"left"|"right",value:Options,update:(v:Options)=>void}){
- const pick=(k:keyof Options,label:string,options:string[])=><div>{tr(label)}<Choice value={String(v[k])} label={label} options={options} change={x=>update({...v,[k]:x,...(k==='generator'?{imageModel:'Auto'}:{})})}/></div>
+ const pick=(k:keyof Options,label:string,options:string[])=><div>{tr(label)}<Choice value={source==='Flow'&&k==='resolution'&&!options.includes(String(v[k]))?'1K':String(v[k])} label={label} options={options} change={x=>update({...v,[k]:x,...(k==='generator'?{imageModel:'Auto'}:{})})}/></div>
  const text=(k:keyof Options,label:string,example:string)=><label>{tr(label)}<input maxLength={400} value={String(v[k])} placeholder={example} onChange={e=>update({...v,[k]:e.target.value})}/></label>
  const toggle=(k:keyof Options,label:string)=><label><input type="checkbox" checked={!!v[k]} onChange={e=>update({...v,[k]:e.target.checked})}/> {tr(label)}</label>
  const {ratios,sizes,promptOnly}=outputOptions(source,image)
@@ -215,19 +216,23 @@ function modelOptions(s:Settings){
 }
 type Binding={task:string,id:string,model:string}
 const taskLabels:Settings={vision:'Image recognition',metadata:'Metadata',plan:'Prompts',image:'Image generation'}
-function AssignmentPicker({id,s,rows,current,keysSet,version,cliModels,store,enable,remove}:{
+function AssignmentPicker({id,s,rows,current,keysSet,version,cliModels,store,enable,remove,editing,beginEdit}:{
  id:string,s:Settings,rows:Binding[],current:Binding[],keysSet:string[],version:number,cliModels:CliCatalog,
- store:(row:Binding)=>void,enable:(row:Binding)=>void,remove:(row:Binding)=>void
+ editing:Binding|null,beginEdit:(r:Binding|null)=>void,store:(row:Binding)=>void,enable:(row:Binding)=>void,remove:(row:Binding)=>void
 }){
  const valid=tasks.filter(t=>permitted(s,id,t))
- const [task,select]=useState(valid[0]||'')
+ const [task,select]=useState(editing?.task||valid[0]||'')
  const role=valid.includes(task)?task:valid[0]||''
- const [choice,pick]=useState('')
+ const [choice,pick]=useState(editing?.model||'')
+ const [deleting,confirmDelete]=useState<Binding|null>(null)
+ const anchor=useRef<HTMLHeadingElement>(null)
+ useEffect(()=>{if(editing)anchor.current?.scrollIntoView({block:'center'})},[editing])
  const [manual,type]=useState(false)
  const cli=cliWriters.includes(id)
  const catalog=useCatalog(id,!!role&&!!connector(id)?.catalog&&keysSet.includes(credentialFor(id,s.vertexAuth)),version,role==='metadata'?'vision':role)
  const available=cliModels.models.filter(m=>role!=='vision'||!cliModels.noVision.includes(m))
  const options:string[]=cli?[...new Set([...available,role==='image'&&id==='Antigravity CLI'?'image-generator':'CLI default'])]:catalog.list.length?catalog.list:role==='image'?imageChoices(id):['Vertex','VertexExpress'].includes(id)?googleModels:[]
+ const example=options.find(m=>m!=='CLI default'&&m!=='image-generator')
  const input=manual||!options.length
  const row={task:role,id,model:choice.trim()}
  const [probe,setProbe]=useState({key:'',message:'',running:false})
@@ -241,34 +246,71 @@ function AssignmentPicker({id,s,rows,current,keysSet,version,cliModels,store,ena
  }
  const exists=rows.some(r=>equal(r,row))
  return <>
- <h3>{tr("Models and tasks")}</h3>
+ <h3 ref={anchor}>{tr("Models and tasks")}</h3>
+ {editing&&<div className="bindNotice">{tr('Editing')} · <bdi>{displayModel(editing.model)}</bdi> · {tr(taskLabels[editing.task])} <button onClick={()=>beginEdit(null)}>{tr('Cancel')}</button>
+ {current.some(a=>equal(a,editing))&&editing.task!==role&&<small>{tr('Moving an active row leaves the previous task unassigned and replaces the target assignment.')}</small>}</div>}
  {role?<><div className="pickLine">
  <div>{tr('Task')}<Choice label="Task" value={tr(taskLabels[role])} options={valid.map(t=>tr(taskLabels[t]))} change={v=>{select(valid.find(t=>tr(taskLabels[t])===v)||'');pick('');type(false)}}/></div>
- <div>{tr('Model')}{input?<input aria-label={tr('Model')} dir="ltr" value={choice} placeholder={tr('Model ID')} maxLength={180} onChange={e=>pick(e.target.value)}/>:<Choice label="Model" names={cli?cliModels.labels:undefined} value={choice||'Choose model'} options={options} change={pick}/>}</div>
- <button disabled={!/^[a-zA-Z0-9][\w./:@-]{0,179}$/.test(row.model)&&!(cli&&row.model==='CLI default')||exists||!input&&!options.includes(row.model)} onClick={()=>{store(row);pick('')}}>{tr('Add to list')}</button>
+ <div className="modelEntry"><div className="modelCaption"><span>{tr('Model')}</span>
+ {options.length>0&&role!=='image'&&<button type="button" className="manualID" onClick={()=>{type(!manual);if(!manual&&choice==='CLI default'||manual&&!options.includes(choice))pick('')}}>{tr(manual?'Choose model':'Enter model ID')}</button>}</div>
+ {input?<input autoFocus={manual} aria-label={tr('Model')} dir="ltr" value={choice} placeholder={tr('Model ID')+(example?' ('+tr('Example')+' '+example+')':'')} title={example||tr('Model ID')} maxLength={180} onChange={e=>pick(e.target.value)}/>:<Choice label="Model" names={cli?cliModels.labels:undefined} value={choice||'Choose model'} options={options} change={pick}/>}</div>
+ <button disabled={!/^[a-zA-Z0-9][\w./:@-]{0,179}$/.test(row.model)&&!(cli&&row.model==='CLI default')||exists||!input&&!options.includes(row.model)} onClick={()=>{store(row);pick('')}}>{tr(editing?'Update row':'Add to list')}</button>
  </div>
- {options.length>0&&role!=='image'&&<button className="manualID" onClick={()=>{type(!manual);pick('')}}>{tr(manual?'Choose model':'Enter model ID')}</button>}
+
  {cli&&role!=='image'&&<div className="modelProbe">
  <button disabled={probe.running||!row.model||!permitted(s,id,role)} onClick={test}>{tr('Test selected task')}</button>
  <small role="status">{probe.key===candidate?tr(probe.message):tr(role==='vision'?'Recognition sends a reduced preview. Test uses a synthetic image.':'Test uses sample text and may consume quota.')}</small>
  </div>}
+ {cli&&['CLI default','image-generator'].includes(row.model)&&<small>{tr('The CLI chooses the model. The active model is not reported.')}</small>}
  {cli&&role==='image'&&<small>{tr('The selected CLI model controls the built-in image tool. The image engine and quota are managed by the provider.')}</small>}
- {exists&&<small>{tr('Already in list')}</small>}</>:<small>{tr('Disabled')}</small>}
+ {exists&&!equal(row,editing)&&<small>{tr('Already in list')}</small>}</>:<small>{tr('Disabled')}</small>}
  <div className="bindRow bindHead"><span>{tr('Model')}</span><span>{tr('Task')}</span><span>{tr('Active')}</span><span/></div>
  {rows.filter(r=>family(r.id)===family(id)).map(r=>{
   const on=current.some(a=>equal(a,r))
   const old=current.find(a=>a.task===r.task)
   const hint=old?.model?tr('Replaces')+' '+method(old.id)+' / '+old.model:tr('Activate')
-  return <div className="bindRow" key={r.id+'|'+r.task+'|'+r.model}>
-   <bdi dir="ltr">{r.id===id&&cli?cliModels.labels[r.model]||r.model:r.model}<small>{method(r.id)}</small></bdi><span>{tr(taskLabels[r.task])}</span>
+  return <div key={r.id+'|'+r.task+'|'+r.model}><div className="bindRow">
+   <bdi dir="ltr">{r.id===id&&cli?cliModels.labels[r.model]||displayModel(r.model):displayModel(r.model)}<small>{method(r.id)}</small></bdi><span>{tr(taskLabels[r.task])}</span>
    {on?<strong className="taskBadge">✓ {tr('Active')}</strong>:<button disabled={!permitted(s,r.id,r.task)} data-tip={hint} onClick={()=>enable(r)}>{tr('Activate')}</button>}
-   {!on&&<button aria-label={tr('Remove')+' '+r.model} onClick={()=>remove(r)}>×</button>}
+   <div className="bindTools"><button aria-label={tr('Edit row')+' '+r.model} data-tip={tr('Edit row')} onClick={()=>beginEdit(r)}>✎</button>
+   <button aria-label={tr('Remove')+' '+r.model} data-tip={tr('Remove')} onClick={()=>confirmDelete(r)}>×</button></div>
   </div>
+  {equal(r,deleting)&&<div className="bindNotice" role="alert">{tr(on?'Remove active model? This task will remain unassigned.':'Remove this row?')}
+   <button onClick={()=>confirmDelete(null)}>{tr('Cancel')}</button> <button onClick={()=>{confirmDelete(null);remove(r)}}>{tr('Remove')}</button></div>}</div>
  })}
  {catalog.info&&<small role="status">{catalog.info}</small>}
  <small>{tr("Only one model is active per task. Activating another keeps the previous model in your list.")}</small>
  {!rows.some(r=>family(r.id)===family(id))&&<small>{tr('Add a model, then activate it when needed.')}</small>}
  </>
+}
+type FlowStep={text:string,count:number,finish:(files:File[])=>void}
+function FlowDialog({step,analysis}:{step:FlowStep,analysis:string}){
+ const [files,pick]=useState<File[]>([])
+ const [info,report]=useState('')
+ const close=()=>step.finish([])
+ async function open(){
+  try{await navigator.clipboard.writeText(step.text)}
+  catch{report('Copy the prompt manually, then open flow.google.com');return}
+  try{await request({action:'openFlow'});report('Copied. Paste into Flow with Ctrl+V.')}
+  catch{report('Prompt copied. Open flow.google.com in your browser.')}
+ }
+ function accept(list:File[]){
+  if(list.some(f=>!/^image\/(png|jpeg|webp)$/.test(f.type)||!f.size||f.size>45000000)){report('Choose JPEG, PNG or WebP files up to 45 MB each.');return}
+  pick(list);report('')
+ }
+ return <Modal title="Google Flow Browser" close={close}>
+ <div className="flowStep" onDrop={e=>{e.preventDefault();e.stopPropagation();accept(Array.from(e.dataTransfer.files))}}>
+ <p>{tr('Paste the prompt in Flow, check your account and quota, then confirm generation there.')}</p>
+ <textarea dir="ltr" readOnly rows={5} value={step.text} onFocus={e=>e.target.select()}/>
+ <button className="primary" onClick={open}>{tr('Copy prompt & open Flow')}</button>
+ <p>{tr('Download the results and drop them here or choose files.')} · {files.length} / {step.count}</p>
+ <input type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={e=>accept(Array.from(e.target.files||[]))}/>
+ {files.map((f,i)=><bdi key={i}>{f.name}</bdi>)}
+ {analysis&&<small>{tr('After import, previews go to')} <bdi>{analysis}</bdi></small>}
+ <small role="status">{tr(info)}</small>
+ </div>
+ <footer><button onClick={close}>{tr('Cancel')}</button><button className="primary" disabled={files.length!==step.count} onClick={()=>step.finish(files)}>{tr('Import results')}</button></footer>
+ </Modal>
 }
 function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck}:{initial:string,check:Check|null,reportCheck:(c:Check|null)=>void,settings:Settings,keysSet:string[],persist:(s:Settings)=>Promise<void>,close:()=>void}){
  const [s,set]=useState(settings),[tab,show]=useState(initial),[err,warn]=useState(''),[busy,wait]=useState(false)
@@ -277,6 +319,7 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  const current:Binding[]=assignments(s,roles)
  const shelf:{names:string[],rows:Binding[]}=inventory(s,current,keysSet)
  const [focus,focusOn]=useState(s.provider)
+ const [editingRow,setEditingRow]=useState<Binding|null>(null)
  const [adding,add]=useState(false)
  const [cliModels,setCliModels]=useState<CliCatalog>({models:[],labels:{},noVision:[]})
  const [message,notify]=useState('')
@@ -284,7 +327,7 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  const cli=cliWriters.includes(focus)
  const textKey=focus==='Gemini CLI'?'GEMINI_API_KEY':credentialFor(focus,s.vertexAuth)
 
- function openProvider(id:string){if(focus!==id)setCliModels({models:[],labels:{},noVision:[]});focusOn(id);add(false);notify('')}
+ function openProvider(id:string){setEditingRow(null);if(focus!==id)setCliModels({models:[],labels:{},noVision:[]});focusOn(id);add(false);notify('')}
  function saveShelf(rows:Binding[],names=shelf.names){
   change('providerShelf',JSON.stringify({names,rows}))
  }
@@ -293,6 +336,9 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
   mark(true)
   set({...activate(s,current,row),providerShelf:JSON.stringify(shelf)})
   notify(tr(taskLabels[row.task])+' · '+(old?.model?method(old.id)+' / '+old.model+' → ':'')+method(row.id)+' / '+row.model)
+ }
+ function reviseRow(old:Binding,next:Binding|null){
+  set(revise(s,current,shelf,old,next));mark(true);setEditingRow(null);notify(tr('Save settings to apply changes.'))
  }
  const split=!!s.metadataModel&&(s.metadataModel!==s.model||s.metadataProvider!==s.provider)
  const change=(k:string,v:string)=>{
@@ -353,7 +399,7 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
 
  <section className="providerHub">
  <h3>{tr("Active tasks")}</h3><div className="activeMap">{current.map(r=><button key={r.task} onClick={()=>openProvider(r.id)}>
- <strong>{tr(taskLabels[r.task])}</strong><bdi dir="ltr">{r.model||tr('Choose model')}</bdi><small><bdi>{method(r.id)}</bdi>{!isConfigured(r.id,s,keysSet)&&' · '+tr('Connection required')}</small></button>)}</div>
+ <strong>{tr(taskLabels[r.task])}</strong><bdi dir="ltr">{displayModel(r.model)||tr('Choose model')}</bdi><small><bdi>{r.model?method(r.id):tr('Unassigned')}</bdi>{r.model&&!isConfigured(r.id,s,keysSet)&&' · '+tr('Connection required')}</small></button>)}</div>
  {split&&<div className="splitNote">{tr('Two requests per image. The metadata model receives the description only. Extra costs may apply.')}</div>}
  <div className="providerSplit">
  <aside><div className="shelfTitle">{tr('My providers')} <button aria-label={tr('Add provider')} onClick={()=>add(!adding)}>{adding?'×':'＋'}</button></div>
@@ -365,7 +411,8 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  <div className="shelfTitle"><bdi>{group}</bdi>
  {!shelf.names.includes(group)?<button onClick={()=>saveShelf(shelf.rows,[...shelf.names,group])}>{tr('Add provider')}</button>:!shelf.rows.some(r=>family(r.id)===group)&&<button onClick={()=>{saveShelf(shelf.rows,shelf.names.filter(n=>n!==group));openProvider(s.provider)}}>{tr('Remove')}</button>}</div>
  <div className="ways">{methods(group).map(id=><button key={id} aria-pressed={id===focus} onClick={()=>openProvider(id)}><bdi>{method(id)}</bdi>{current.some(r=>r.model&&r.id===id)?' ✓':''}</button>)}</div>
- {(!cli||focus==='Gemini CLI')&&<details className="authFold" key={'auth-'+focus} open={!isConfigured(focus==='Gemini CLI'?'Gemini':focus,s,keysSet)}>
+ {focus==='Flow'&&<small>{tr('Flow uses your browser. Review the prompt in Flow and import the downloaded results. No API key required.')}</small>}
+ {focus!=='Flow'&&(!cli||focus==='Gemini CLI')&&<details className="authFold" key={'auth-'+focus} open={!isConfigured(focus==='Gemini CLI'?'Gemini':focus,s,keysSet)}>
  <summary>{tr('Connection settings')} · <bdi>{method(focus)}</bdi> · {tr(isConfigured(focus==='Gemini CLI'?'Gemini':focus,s,keysSet)?'Configured':'Not configured')}</summary>
  <div className="providerAuth">
  {(!cli||focus==='Gemini CLI')&&<>
@@ -393,11 +440,11 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  </div>
  </details>}
  <ConnectorManager key={"credentials-"+focus+version} settings={s} method={focus} onModels={setCliModels} keysSet={keysSet} change={change} call={request}
- active={[s.provider,current[1].id,current[0].id,studioOptions(s).autoScale?'Vertex':'',current[3].id]} model={current[0].id===focus?current[0].model:''}/>
- <AssignmentPicker key={focus} id={focus} s={s} rows={shelf.rows} current={current} keysSet={keysSet} version={version} cliModels={cliModels}
- store={r=>{saveShelf([...shelf.rows,r]);notify('')}} enable={selectRow} remove={r=>saveShelf(shelf.rows.filter(a=>!equal(a,r)))}/>
+ active={[current[2].model?s.provider:'',current[1].model?current[1].id:'',current[0].model?current[0].id:'',studioOptions(s).autoScale?'Vertex':'',current[3].model?current[3].id:'']} model={current[0].id===focus?current[0].model:''}/>
+ <AssignmentPicker key={focus+JSON.stringify(editingRow)} editing={editingRow} beginEdit={r=>{if(r)openProvider(r.id);setEditingRow(r)}} id={focus} s={s} rows={shelf.rows} current={current} keysSet={keysSet} version={version} cliModels={cliModels}
+ store={r=>{if(editingRow)return reviseRow(editingRow,r);saveShelf([...shelf.rows,r]);notify('')}} enable={selectRow} remove={r=>reviseRow(r,null)}/>
  <small role="status" dir="ltr">{message}</small>
- {focus===s.provider&&<details className="verify"><summary>{tr('Recognition settings and test')}</summary>
+ {focus===s.provider&&current[2].model&&<details className="verify"><summary>{tr('Recognition settings and test')}</summary>
  {choice('size','Preview long edge (px)',['640','1024','1536'])}
   <div className="testPanel">
  <strong aria-live="polite" data-result={busy||dirty||!check?'unknown':check.ok?'pass':'fail'}>{connecting?'Finish Google sign-in in your browser…':busy?tr('Testing…'):missing.length?'Missing '+missing.join(', '):dirty?tr('Changes not tested'):check?.message||tr('Not tested in this session')}</strong>
@@ -690,7 +737,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const [products,openProducts]=useState(false),[packing,lockPack]=useState(false)
  const [rows,setRows]=useState<Row[]>([]),[selected,setSelected]=useState<string[]>([]),[filter,setFilter]=useState('All')
  const [message,note]=useState(''),[busy,setBusy]=useState(false)
- const {provider,model}=settings,target=Number(settings.target),size=Number(settings.size)
+ const {provider}=settings,model=unassigned(settings,'vision')||unassigned(settings,'metadata')?'':settings.model,target=Number(settings.target),size=Number(settings.size)
  const [editing,edit]=useState(''),[query,search]=useState(''),[detail,inspect]=useState<Row|null>(null)
  const [layout,switchTo]=useState(''),[mobile,small]=useState(false)
  const [prompt,ask]=useState<{text:string,finish:(v:boolean)=>void}|null>(null)
@@ -812,9 +859,19 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const [remember,setRemember]=useState(false)
  const roles=modelOptions(settings)
  const {provider:generator,model:imageModel}=resolveImage(provider,roles.generator,roles.generator==='Auto'&&roles.imageModel==='Auto'&&imageChoices(provider).includes(model)?model:roles.imageModel)
- const {ratio,resolution,autoMeta,autoScale,autoZip}=options
+ const {ratio,autoMeta,autoScale,autoZip}=options
+ const resolution=generator==='Flow'&&options.resolution!=='2K'?'1K':options.resolution
  const dimensions=outputOptions(generator,imageModel)
  const supportedSize=dimensions.ratios.includes(ratio)&&dimensions.sizes.includes(resolution)
+ const [flowStep,setFlowStep]=useState<FlowStep|null>(null)
+ function flowFiles(text:string,count:number){
+  return new Promise<File[]>(resolve=>setFlowStep({text,count,finish:files=>{setFlowStep(null);resolve(files)}}))
+ }
+ async function importFlow(file:File){
+  const r=await fetch(api+'?flowResult=1',{method:'POST',headers:{'x-ost':'local'},body:file})
+  if(!r.ok)throw Error((await r.json()).error)
+  return r.json()
+ }
  const [actual,showActual]=useState('')
 
  const ideas=Number(options.ideas),variants=Number(options.variants),total=ideas*variants
@@ -824,10 +881,10 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const region=settings.GOOGLE_CLOUD_LOCATION&&settings.GOOGLE_CLOUD_LOCATION!=='global'?settings.GOOGLE_CLOUD_LOCATION:'us-central1'
  const configured=(p:string)=>isConfigured(p,settings,keysSet)
  const vertexReady=roleEnabled('Vertex','image',settings)&&configured('Vertex')
- const canPlan=(writer!=='Gemini CLI'||keysSet.includes('GEMINI_API_KEY'))&&roleEnabled(writer,'plan',settings)&&(cliWriters.includes(writer)||!!writerModel&&configured(writer))
+ const canPlan=!unassigned(settings,'plan')&&(writer!=='Gemini CLI'||keysSet.includes('GEMINI_API_KEY'))&&roleEnabled(writer,'plan',settings)&&(cliWriters.includes(writer)||!!writerModel&&configured(writer))
  const validCount=Number.isInteger(total)&&total>=1&&total<=100
- const metaReady=settings.metadataModel?configured(settings.metadataProvider)&&permitted(settings,settings.metadataProvider,'metadata'):permitted(settings,provider,'metadata')
- const canCreate=supportedSize&&roleEnabled(generator,'image',settings)&&!!imageModel&&configured(generator)&&(!autoMeta||metaReady&&roleEnabled(provider,'vision',settings)&&!!model.trim()&&configured(provider))&&(!autoScale||vertexReady)&&(!needsPlan||canPlan)
+ const metaReady=!unassigned(settings,'metadata')&&(settings.metadataModel?configured(settings.metadataProvider)&&permitted(settings,settings.metadataProvider,'metadata'):permitted(settings,provider,'metadata'))
+ const canCreate=!unassigned(settings,'image')&&supportedSize&&roleEnabled(generator,'image',settings)&&!!imageModel&&configured(generator)&&(!autoMeta||metaReady&&roleEnabled(provider,'vision',settings)&&!!model.trim()&&configured(provider))&&(!autoScale||vertexReady)&&(!needsPlan||canPlan)
  async function planBatch(task?:Progress):Promise<PlanItem[]>{
   const all:PlanItem[]=[]
   const group=Math.floor(20/variants)
@@ -867,10 +924,18 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
    const batch=prompts.length?prompts:needsPlan?await planBatch(task):[{text:direct}]
    if(batch.length!==total||batch.some(p=>!p.text.trim()||p.text.length>4000))throw Error('Check prompt lengths and count.')
 
+   let pending:File[]=[]
    for(let i=1;i<=total;i++){
     const progress=i+' / '+total
-    await task.before('Creating image '+progress)
-    const {row,added}:{row:Row,added:boolean}=await (await request({action:'createImage',prompt:batch[i-1].text.trim(),provider:generator,model:imageModel,ratio,resolution})).json()
+    if(generator==='Flow'&&!pending.length){
+     const chunk=batch.slice(i-1,i+3)
+     await task.before('Waiting for Google Flow downloads '+progress)
+     const text='Generate '+chunk.length+' separate images using '+displayModel(imageModel)+', aspect ratio '+ratio+', requested resolution '+resolution+'. One image per prompt. No collage.\n'+chunk.map((p:{text:string},j:number)=>(j+1)+'. '+p.text.trim()).join('\n')
+     pending=await flowFiles(text,chunk.length)
+     if(!pending.length)throw Error('Flow import cancelled')
+    }
+    await task.before((generator==='Flow'?'Importing Flow image ':'Creating image ')+progress)
+    const {row,added}:{row:Row,added:boolean}=generator==='Flow'?await importFlow(pending.shift()!):await (await request({action:'createImage',prompt:batch[i-1].text.trim(),provider:generator,model:imageModel,ratio,resolution})).json()
     if(!added)throw Error('Duplicate result. Existing image and metadata preserved.')
     created.push(row.id);last([...created])
     showActual(row.width+' × '+row.height+' px · '+(row.width*row.height/1e6).toFixed(2)+' MP')
@@ -1048,7 +1113,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  ]
  const etsy:LibraryAction={icon:'shop',label:'Etsy',hint:'Create Etsy products',disabled:busy||!chosen.length||chosen.length>100,run:()=>openProducts(true)}
  const pane=(side:'left'|'right')=><fieldset className="studio createControls" disabled={planning}>
- <Preferences source={generator} image={imageModel} side={side} value={options} update={v=>{configureStudio(v);if((['ideas','variants','ratio','style','avoid','audience'] as const).some(k=>v[k]!==options[k]))setPrompts([])}}/>
+ <Preferences source={generator} image={imageModel} side={side} value={{...options,resolution}} update={v=>{configureStudio(v);if((['ideas','variants','ratio','style','avoid','audience'] as const).some(k=>v[k]!==options[k]))setPrompts([])}}/>
  {side==='left'&&<><strong>{ideas} × {variants} · {total} {tr(total===1?'image':'images')}</strong></>}
  </fieldset>
  return <main className="shell" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy&&!editing&&!detail&&!creating&&!welcome&&!wizard)run([...e.dataTransfer.files])}}>
@@ -1086,7 +1151,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <details open className="tree"><summary>{tr("Files ·")} {visible.length}</summary>
  {visible.map(r=><button key={r.id} title={labelOf(r)} aria-pressed={current?.id===r.id} onClick={()=>openFile(r)}><Glyph k="image"/><span>{labelOf(r)}</span></button>)}
  {!visible.length&&<button disabled={busy} onClick={()=>picker.current?.click()}><Glyph k="import"/> {tr("Import files")}</button>}</details>
- <div className="source"><small>{tr("VISION MODEL")}</small><button onClick={()=>edit('AI models')} disabled={busy||!!queue.count}>{model||tr('Connect a model')}</button></div></>}
+ <div className="source"><small>{tr("VISION MODEL")}</small><button onClick={()=>edit('AI models')} disabled={busy||!!queue.count}>{displayModel(model)||tr('Connect a model')}</button></div></>}
  <div className="sash" onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={e=>resizePanel('left',e)}/>
  </aside>}
  <div className="work">
@@ -1112,21 +1177,22 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  {!showRight&&<details><summary>{tr("Output & style ·")} {ratio} · {resolution}</summary>{pane('right')}</details>}
  <fieldset className="studio" disabled={planning}>
  <div className="composeActions"><button data-tip={tr('Plan prompts for review before generating images')} disabled={busy||!validCount||!canPlan} onClick={previewPlan}>{planning?'Planning…':prompts.length?'Suggest new prompts':tr('Preview prompts')}</button>
- <button data-tip={tr('Start the batch with the selected generator. Usage charges may apply.')} className="primary" disabled={busy||planning||!validCount||!canCreate||prompts.some(p=>!p.text.trim())} onClick={createBatch}>{needsPlan?tr('Plan & create'):tr('Create')} {total} {tr(total===1?'image':'images')}</button></div>
+ <button data-tip={tr('Start the batch with the selected generator. Usage charges may apply.')} className="primary" disabled={busy||planning||!validCount||!canCreate||prompts.some(p=>!p.text.trim())} onClick={createBatch}>{generator==='Flow'?tr('Prepare for Flow'):needsPlan?tr('Plan & create'):tr('Create')} {total} {tr(total===1?'image':'images')}</button></div>
  {prompts.map((p,i)=><label key={i}>{i+1}. {p.topic}<small>{p.reason}</small><textarea dir="ltr" rows={3} maxLength={4000} value={p.text} onChange={e=>setPrompts(prompts.map((q,j)=>i===j?{...q,text:e.target.value}:q))}/></label>)}
  {problem&&<div role="alert">{problem}</div>}
 
  <div className="summary"><strong>{ideas} × {variants} = {total} {tr("images")}</strong>
- <small>{tr("Prompts ·")} <bdi dir="ltr">{writer} / {writerModel||'Choose model'}</bdi> {needsPlan?'· automatic':prompts.length?'· reviewed below':'· direct prompt'}</small>
- <small>{tr("Images ·")} <bdi dir="ltr">{generator} / {imageModel||'Choose an image provider'}</bdi> · {generator==='OpenAI'?openSize(ratio,resolution):resolution}</small>
+ <small>{tr("Prompts ·")} <bdi dir="ltr">{writer} / {unassigned(settings,'plan')?tr('Choose model'):displayModel(writerModel)||tr('Choose model')}</bdi> {needsPlan?'· automatic':prompts.length?'· reviewed below':'· direct prompt'}</small>
+ <small>{tr("Images ·")} <bdi dir="ltr">{generator==='Flow'?'Google Flow Browser':generator} / {unassigned(settings,'image')?tr('Choose model'):displayModel(imageModel)||tr('Choose model')}</bdi> · {generator==='OpenAI'?openSize(ratio,resolution):resolution}</small>
  {resolution==='8K'&&<small>{tr('8K uses more memory and may cost more.')}</small>}
  {dimensions.promptOnly&&<small>{tr('Requested in the prompt. Actual dimensions may differ.')}</small>}
  {autoMeta&&!metaReady&&<small role="alert">{tr('Choose a metadata model in AI models.')}</small>}
- {autoMeta&&<small>{tr("Analysis ·")} <bdi dir="ltr">{provider} / {model||'Choose model'}</bdi> · {size}{tr("px previews")}</small>}
- {autoMeta&&settings.metadataModel&&<small>{tr('Metadata')} · <bdi dir="ltr">{settings.metadataProvider} / {settings.metadataModel}</bdi></small>}
+ {autoMeta&&<small>{tr("Analysis ·")} <bdi dir="ltr">{provider} / {displayModel(model)||tr('Choose model')}</bdi> · {size}{tr("px previews")}</small>}
+ {autoMeta&&metaReady&&settings.metadataModel&&<small>{tr('Metadata')} · <bdi dir="ltr">{settings.metadataProvider} / {displayModel(settings.metadataModel)}</bdi></small>}
  {autoScale&&<small>{tr("Below")} {target} {tr("MP · full images to Vertex Imagen in")} {region}</small>}
  {variants>1&&<small>{tr("Review variations for meaningful differences before submission. Avoid near duplicates.")}</small>}
  <small>{tr("API charges may apply for planning, generation, analysis and upscaling. Topic ideas are AI suggestions without live sales data.")}</small></div>
+ {generator==='Flow'&&!unassigned(settings,'image')&&<small>{tr('Flow uses your browser. Review the prompt in Flow and import the downloaded results. No API key required.')}</small>}
  {!supportedSize&&<div role="alert">{tr('Choose a supported aspect ratio and resolution in Output & style.')}</div>}
  {!validCount&&<div role="alert">{tr("Choose up to 100 images per batch.")}</div>}
  {(!canCreate||!canPlan)&&<button disabled={busy||!!queue.count} onClick={()=>{edit('AI models')}}>{tr("Set up models and credentials")}</button>}
@@ -1211,6 +1277,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <strong>{proposed[i]||'Use English letters or numbers'}</strong></label></div>)}</div>
  <footer><button disabled={busy} onClick={()=>propose([])}>{tr("Cancel")}</button><button disabled={busy||proposed.some(n=>!n)} className="primary" onClick={saveNames}>{tr("Apply names")}</button></footer>
  </Modal>}
+ {flowStep&&<FlowDialog step={flowStep} analysis={autoMeta?provider:''}/>}
  {welcome&&!opening&&<Modal title={tr('Welcome to OSTools')} close={()=>home(false)}>
  <Welcome locked={!!queue.count} call={request} settings={settings} persist={persist} total={rows.length} ready={ready.length} writer={writer} model={canPlan?writerModel:''}
  close={()=>home(false)} wizard={launchWizard}

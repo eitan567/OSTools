@@ -7,7 +7,7 @@ export {googleModels} from './google.mjs'
 
 // Client-safe manifests only. Credentials and executable paths stay server-side.
 const registry=new Map()
-for(const item of [...google,chat[0],anthropic,...chat.slice(1),fal,...cli]){
+for(const item of [...google,chat[0],anthropic,...chat.slice(1),fal,...cli,{id:'Flow',protocol:'browser',keys:[],catalog:false,roles:['image'],images:['nano-banana-3','nano-banana-2.1','nano-banana-2-lite']}]){
  const {id,protocol,label=id,images=[],keys=[id.toUpperCase()+'_API_KEY'],roles=['vision','plan',...(images.length?['image']:[])],catalog=true,base=''}=item
  if(registry.has(id)||!id||!protocol)throw Error('Invalid connector '+id)
  registry.set(id,{id,label,protocol,images,roles,keys,catalog,base})
@@ -27,6 +27,7 @@ export function credentialFor(id,auth=''){
 }
 export function configured(id,s,keys){
  if(disabledIds(s).includes(id))return false
+ if(id==='Flow')return true
  if(cliWriters.includes(id))return id!=='Gemini CLI'||keys.includes('GEMINI_API_KEY')
  if(id==='Vertex'&&!s.GOOGLE_CLOUD_PROJECT?.trim())return false
  if(id==='Vertex'&&s.vertexAuth==='Google account')return true
