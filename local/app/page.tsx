@@ -1,4 +1,5 @@
 'use client'
+import {FlowConnect,runFlow} from './FlowConnect'
 import {tr} from './language'
 import {Hints} from './Hints'
 import {creationGroup} from './creation-dates.mjs'
@@ -411,7 +412,7 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  <div className="shelfTitle"><bdi>{group}</bdi>
  {!shelf.names.includes(group)?<button onClick={()=>saveShelf(shelf.rows,[...shelf.names,group])}>{tr('Add provider')}</button>:!shelf.rows.some(r=>family(r.id)===group)&&<button onClick={()=>{saveShelf(shelf.rows,shelf.names.filter(n=>n!==group));openProvider(s.provider)}}>{tr('Remove')}</button>}</div>
  <div className="ways">{methods(group).map(id=><button key={id} aria-pressed={id===focus} onClick={()=>openProvider(id)}><bdi>{method(id)}</bdi>{current.some(r=>r.model&&r.id===id)?' ✓':''}</button>)}</div>
- {focus==='Flow'&&<small>{tr('Flow uses your browser. Review the prompt in Flow and import the downloaded results. No API key required.')}</small>}
+ {focus==='Flow'&&<FlowConnect/>}
  {focus!=='Flow'&&(!cli||focus==='Gemini CLI')&&<details className="authFold" key={'auth-'+focus} open={!isConfigured(focus==='Gemini CLI'?'Gemini':focus,s,keysSet)}>
  <summary>{tr('Connection settings')} · <bdi>{method(focus)}</bdi> · {tr(isConfigured(focus==='Gemini CLI'?'Gemini':focus,s,keysSet)?'Configured':'Not configured')}</summary>
  <div className="providerAuth">
@@ -863,6 +864,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const resolution=generator==='Flow'&&options.resolution!=='2K'?'1K':options.resolution
  const dimensions=outputOptions(generator,imageModel)
  const supportedSize=dimensions.ratios.includes(ratio)&&dimensions.sizes.includes(resolution)
+ const [automaticFlow,automateFlow]=useState(false)
  const [flowStep,setFlowStep]=useState<FlowStep|null>(null)
  function flowFiles(text:string,count:number){
   return new Promise<File[]>(resolve=>setFlowStep({text,count,finish:files=>{setFlowStep(null);resolve(files)}}))
@@ -910,6 +912,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  }
  async function createBatch(){
   if(busy||!validCount||!canCreate)return
+  if(generator==='Flow'&&automaticFlow&&!await approve(tr('Send prompts to the paired Flow project? Check the account first. Generation can consume credits.')+' × '+total))return
   if(remember){
    setBusy(true)
    try{await persist({studioDefaults:JSON.stringify(options)})}
@@ -927,10 +930,13 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
    let pending:File[]=[]
    for(let i=1;i<=total;i++){
     const progress=i+' / '+total
-    if(generator==='Flow'&&!pending.length){
+    if(generator==='Flow'&&automaticFlow){
+     await task.before('Google Flow · '+progress)
+     pending=[await runFlow(task,'Generate exactly one image using '+displayModel(imageModel)+', aspect ratio '+ratio+', requested resolution '+resolution+'. One original only. '+batch[i-1].text.trim(),progress)]
+    }else if(generator==='Flow'&&!pending.length){
      const chunk=batch.slice(i-1,i+3)
      await task.before('Waiting for Google Flow downloads '+progress)
-     const text='Generate '+chunk.length+' separate images using '+displayModel(imageModel)+', aspect ratio '+ratio+', requested resolution '+resolution+'. One image per prompt. No collage.\n'+chunk.map((p:{text:string},j:number)=>(j+1)+'. '+p.text.trim()).join('\n')
+     const text='Generate '+(chunk.length===1?'one image':chunk.length+' separate images')+' using '+displayModel(imageModel)+', aspect ratio '+ratio+', requested resolution '+resolution+'. One image per prompt. No collage.\n'+chunk.map((p:{text:string},j:number)=>(j+1)+'. '+p.text.trim()).join('\n')
      pending=await flowFiles(text,chunk.length)
      if(!pending.length)throw Error('Flow import cancelled')
     }
@@ -1176,8 +1182,11 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  {!showLeft&&<details><summary>{tr("Batch ·")} {total} {tr("images")}</summary>{pane('left')}</details>}
  {!showRight&&<details><summary>{tr("Output & style ·")} {ratio} · {resolution}</summary>{pane('right')}</details>}
  <fieldset className="studio" disabled={planning}>
+ {generator==='Flow'&&!unassigned(settings,'image')&&<>
+ <label><input type="checkbox" checked={automaticFlow} onChange={e=>automateFlow(e.target.checked)}/> {tr('Automate with Chrome extension')}</label>
+ {automaticFlow&&<FlowConnect/>}</>}
  <div className="composeActions"><button data-tip={tr('Plan prompts for review before generating images')} disabled={busy||!validCount||!canPlan} onClick={previewPlan}>{planning?'Planning…':prompts.length?'Suggest new prompts':tr('Preview prompts')}</button>
- <button data-tip={tr('Start the batch with the selected generator. Usage charges may apply.')} className="primary" disabled={busy||planning||!validCount||!canCreate||prompts.some(p=>!p.text.trim())} onClick={createBatch}>{generator==='Flow'?tr('Prepare for Flow'):needsPlan?tr('Plan & create'):tr('Create')} {total} {tr(total===1?'image':'images')}</button></div>
+ <button data-tip={tr('Start the batch with the selected generator. Usage charges may apply.')} className="primary" disabled={busy||planning||!validCount||!canCreate||prompts.some(p=>!p.text.trim())} onClick={createBatch}>{generator==='Flow'&&!automaticFlow?tr('Prepare for Flow'):needsPlan?tr('Plan & create'):tr('Create')} {total} {tr(total===1?'image':'images')}</button></div>
  {prompts.map((p,i)=><label key={i}>{i+1}. {p.topic}<small>{p.reason}</small><textarea dir="ltr" rows={3} maxLength={4000} value={p.text} onChange={e=>setPrompts(prompts.map((q,j)=>i===j?{...q,text:e.target.value}:q))}/></label>)}
  {problem&&<div role="alert">{problem}</div>}
 
@@ -1192,7 +1201,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  {autoScale&&<small>{tr("Below")} {target} {tr("MP · full images to Vertex Imagen in")} {region}</small>}
  {variants>1&&<small>{tr("Review variations for meaningful differences before submission. Avoid near duplicates.")}</small>}
  <small>{tr("API charges may apply for planning, generation, analysis and upscaling. Topic ideas are AI suggestions without live sales data.")}</small></div>
- {generator==='Flow'&&!unassigned(settings,'image')&&<small>{tr('Flow uses your browser. Review the prompt in Flow and import the downloaded results. No API key required.')}</small>}
+ {generator==='Flow'&&!automaticFlow&&!unassigned(settings,'image')&&<small>{tr('Flow uses your browser. Review the prompt in Flow and import the downloaded results. No API key required.')}</small>}
  {!supportedSize&&<div role="alert">{tr('Choose a supported aspect ratio and resolution in Output & style.')}</div>}
  {!validCount&&<div role="alert">{tr("Choose up to 100 images per batch.")}</div>}
  {(!canCreate||!canPlan)&&<button disabled={busy||!!queue.count} onClick={()=>{edit('AI models')}}>{tr("Set up models and credentials")}</button>}

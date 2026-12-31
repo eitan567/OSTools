@@ -4,6 +4,7 @@ import {useEffect,useRef,useState} from 'react'
 type Phase='Waiting'|'Running'|'Pausing'|'Paused'|'Stopping'|'Stopped'|'Done'|'Failed'
 type Task={id:number,label:string,total:number,done:number,stage:string,phase:Phase}
 export type Progress={
+ pause:(reason:string)=>void
  before:(stage:string)=>Promise<void>
  completed:(count:number)=>void
 }
@@ -34,6 +35,7 @@ export function useTaskQueue(note:(s:string)=>void){
   update(task,{phase:'Running',stage:'Starting…'})
   try{
    await job.run({
+    pause(reason){q.paused=true;setPaused(true);update(task,{stage:reason})},
     async before(stage){
      if(q.paused&&task.phase!=='Stopping'&&!q.closed){
       update(task,{phase:'Paused',stage})

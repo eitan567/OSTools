@@ -1,4 +1,11 @@
 const he:Record<string,string>={
+ "Automate with Chrome extension":"יצירה אוטומטית באמצעות תוסף Chrome",
+ "Chrome connected":"Chrome מחובר",
+ "Disconnect Flow":"ניתוק Flow",
+ "Copy pairing code":"העתקת קוד חיבור",
+ "Keep the paired project open. Verify your Google account in Chrome.":"יש להשאיר את הפרויקט פתוח ולוודא שחשבון Google הנכון מחובר בדפדפן.",
+ "Open a dedicated Flow project, then paste the code in the OSTools Chrome extension within five minutes.":"פתחו פרויקט ייעודי ב־Flow והדביקו את הקוד בתוסף OSTools בדפדפן תוך חמש דקות.",
+ "Send prompts to the paired Flow project? Check the account first. Generation can consume credits.":"לשלוח פרומפטים לפרויקט Flow המחובר? יש לוודא שהחשבון נכון. היצירה עשויה לצרוך קרדיטים.",
  "Automatic · provider default":"אוטומטי · ברירת המחדל של הספק",
  "Example":"לדוגמה",
  "Editing":"עריכה",

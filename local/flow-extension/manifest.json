@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "OSTools · Flow",
+  "version": "1.0.0",
+  "description": "Pair a Google Flow project with the local OSTools image queue. Download new originals and pause on limits.",
+  "permissions": [
+    "storage",
+    "downloads"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://flow.google.com/*"
+      ],
+      "js": [
+        "flow.js"
+      ]
+    }
+  ]
+}

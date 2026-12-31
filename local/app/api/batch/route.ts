@@ -1,4 +1,5 @@
 import {execFile} from 'node:child_process'
+import {bridge} from '../../flow-bridge.mjs'
 import {unassigned} from '../../provider-shelf.mjs'
 import {ProductError,prepareProduct,sellerKit} from '../../products.mjs'
 import {shops,connect,finish,draft,shopOverview} from '../../etsy.mjs'
@@ -181,9 +182,14 @@ async function bundle(ids:string[],target:number,remote=false,env=process.env){
   return new Response(Readable.toWeb(zip.outputStream as Readable) as ReadableStream,{headers:{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="OSTools.zip"'}})
 }
 export async function POST(req:Request){
+  if(process.env.OST_DESKTOP&&new URL(req.url).searchParams.has('flowBridge')&&/^127\.0\.0\.1:\d+$/.test(req.headers.get('host')||''))return bridge.extension(req)
   if(!guard(req)||req.headers.get('x-ost')!=='local')return fail('Local access only',403)
   try{
-    if(new URL(req.url).searchParams.has('session'))return await manage(req,db())
+    if(new URL(req.url).searchParams.has('session')){
+      const response=await manage(req,db())
+      if(!authorized(req))bridge.reset()
+      return response
+    }
     if(!authorized(req))return fail('Sign in again.',401)
     const env={...process.env,...preferences(db())}
     const includeIds=new URL(req.url).searchParams.has("includeIds")
@@ -219,6 +225,11 @@ export async function POST(req:Request){
     const {action,role,product,shopId,callback,query,topic,plan,prompt,ratio,resolution,id,ids,changes,field,value,previous,title,category,keywords,issue,target=4,provider,model,size=1024,destination:confirmed}=await req.json()
     if(!Number.isInteger(target)||target<4||target>100)return fail('Invalid target')
     if((action==='plan'||action==='research')&&unassigned(env,'plan')||(action==='createImage'||action==='openFlow')&&unassigned(env,'image')||['cloud','suggest'].includes(action)&&(unassigned(env,'vision')||unassigned(env,'metadata')))return fail('Assign a model to this task first.')
+    if(action==='flowControl'){
+      if(!process.env.OST_DESKTOP)return fail('Desktop required')
+      if(role==='start'&&(!roleEnabled('Flow','image',env)||unassigned(env,'image')))return fail('Flow unavailable')
+      return bridge.control(role,id,prompt,(req.headers.get('host')||'').split(':')[1])
+    }
     if(action==='openFlow'){
       if(!process.env.OST_DESKTOP||!roleEnabled('Flow','image',env))return fail('Flow unavailable')
       const url='https://flow.google.com/'
