@@ -125,10 +125,11 @@ export async function createImage(provider,model,prompt,ratio,resolution,env=pro
  if(typeof prompt!=='string'||!prompt.trim()||prompt.length>4000||
  !ratios.includes(ratio)||!sizes.includes(resolution))throw new CloudError('Check prompt, image model, ratio and resolution.')
  if(adapter.protocol==='cli'){
-  if(!process.env.OST_DESKTOP||provider!=='Antigravity CLI'||model!=='image-generator')throw new CloudError('Unsupported CLI generator.')
-  const {agyImage}=await import('./cli.mjs')
-  try{return await agyImage(prompt,ratio,resolution)}
-  catch{throw new CloudError('Antigravity did not return one valid new image. Check CLI access, artifacts and quota before retrying.')}
+  if(!process.env.OST_DESKTOP||!['Codex CLI','Antigravity CLI'].includes(provider))throw new CloudError('Unsupported CLI generator.')
+  const {agyImage,codexImage}=await import('./cli.mjs')
+  const render=provider==='Codex CLI'?codexImage:agyImage
+  try{return await render(prompt,ratio,resolution,model)}
+  catch{throw new CloudError(provider+' did not return one valid new image. Check CLI access, artifacts and quota before retrying.')}
  }
  if(adapter.protocol==='fal')return falImage(model,prompt,ratio,resolution,env,send)
  if(provider==='OpenAI')return imageRequest(provider,model,'generate',{model,prompt:prompt.trim(),size:openSize(ratio,resolution),n:1,output_format:'jpeg',output_compression:100},env,send)
@@ -194,9 +195,10 @@ async function falImage(model,prompt,ratio,resolution,env,send){
 
 export async function modelCatalog(provider,env,send=fetch,role=provider==='Fal'?'image':'vision'){
  const adapter=requireRole(provider,role,env)
- if(!adapter.catalog)throw new CloudError('Automatic discovery unavailable for this connection.')
- const fal=adapter.protocol==='fal',google=adapter.protocol==='google',anthropic=adapter.protocol==='anthropic'
- const key=(fal?env.FAL_API_KEY||env.FAL_KEY:env[credentialFor(provider)])?.trim()
+ const geminiCLI=provider==='Gemini CLI'
+ if(!adapter.catalog&&!geminiCLI)throw new CloudError('Automatic discovery unavailable for this connection.')
+ const fal=adapter.protocol==='fal',google=geminiCLI||adapter.protocol==='google',anthropic=adapter.protocol==='anthropic'
+ const key=(fal?env.FAL_API_KEY||env.FAL_KEY:geminiCLI?env.GEMINI_API_KEY:env[credentialFor(provider)])?.trim()
  if(!key)throw new CloudError('Save an API key first.')
  const headers=google?{'x-goog-api-key':key}:anthropic?{'x-api-key':key,'anthropic-version':'2023-06-01'}:{Authorization:(fal?'Key ':'Bearer ')+key}
  const url=new URL(fal?'https://api.fal.ai/v1/models':google?'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000':anthropic?'https://api.anthropic.com/v1/models':adapter.base+'/models')

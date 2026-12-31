@@ -17,7 +17,7 @@ import {QueueBanner,TaskPanel,useTaskQueue,type Progress} from './TaskPanel'
 import {ProductStudio} from './ProductStudio'
 type Settings=Record<string,string>
 import {family,method,methods,providersList,assignments,inventory,activate,equal,tasks,permitted} from './provider-shelf.mjs'
-import {ConnectorManager} from './ConnectorManager'
+import {ConnectorManager,type CliCatalog} from './ConnectorManager'
 import {credentialFor,connector,providers,cliWriters,googleModels,configured as isConfigured,writerFor,roleEnabled} from './connectors/index.mjs'
 const labels:Settings={en:'English',he:'עברית',Fal:'fal.ai','google/nano-banana-3':'Nano Banana 3 · Google','fal-ai/nano-banana-2':'Nano Banana 2','fal-ai/nano-banana-pro':'Nano Banana Pro','gemini-nano-banana-3':'Nano Banana 3','gpt-image-2.6-sunburst':'GPT-Image-2.6 Sunburst','gpt-image-2.6-flare':'GPT-Image-2.6 Flare',Vertex:'Google Vertex AI',VertexExpress:'Vertex AI Express',Custom:'OpenAI compatible'}
 const defaults={language:'en',vertexAuth:'OAuth token',provider:'Vertex',size:'1024',target:'4',view:'Auto',density:'Comfortable',SFTP_PORT:'22',SFTP_DIR:'.',GOOGLE_CLOUD_LOCATION:'global'}
@@ -48,7 +48,7 @@ function About({edition}:{edition:string}){
 }
 
 function Brand(){return <strong className="brand"><i/>OSTools</strong>}
-function Choice({value,options,change,label}:{value:string,options:string[],change:(s:string)=>void,label:string}){
+function Choice({value,options,change,label,names={}}:{names?:Settings,value:string,options:string[],change:(s:string)=>void,label:string}){
  const [open,toggle]=useState(false)
  const menu=useRef<HTMLDivElement>(null)
  useEffect(()=>{
@@ -72,8 +72,8 @@ function Choice({value,options,change,label}:{value:string,options:string[],chan
   return ()=>window.removeEventListener('resize',place)
  },[open])
  return <div className="choice" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();toggle(false)}}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))toggle(false)}}>
- <button type="button" aria-label={tr(label)} aria-expanded={open} onClick={()=>toggle(!open)}><bdi>{labels[value]||tr(value)}</bdi></button>
- {open&&<div className="options" ref={menu}>{options.map(s=><button type="button" key={s} aria-pressed={s===value} onClick={()=>{change(s);toggle(false)}}><bdi>{labels[s]||tr(s)}</bdi></button>)}</div>}</div>
+ <button type="button" aria-label={tr(label)} aria-expanded={open} onClick={()=>toggle(!open)}><bdi>{names[value]||labels[value]||tr(value)}</bdi></button>
+ {open&&<div className="options" ref={menu}>{options.map(s=><button type="button" key={s} aria-pressed={s===value} onClick={()=>{change(s);toggle(false)}}><bdi>{names[s]||labels[s]||tr(s)}</bdi></button>)}</div>}</div>
 }
 function Modal({title,close,children}:{title:string,close:()=>void,children:React.ReactNode}){
  const ref=useRef<HTMLDialogElement>(null)
@@ -216,7 +216,7 @@ function modelOptions(s:Settings){
 type Binding={task:string,id:string,model:string}
 const taskLabels:Settings={vision:'Image recognition',metadata:'Metadata',plan:'Prompts',image:'Image generation'}
 function AssignmentPicker({id,s,rows,current,keysSet,version,cliModels,store,enable,remove}:{
- id:string,s:Settings,rows:Binding[],current:Binding[],keysSet:string[],version:number,cliModels:string[],
+ id:string,s:Settings,rows:Binding[],current:Binding[],keysSet:string[],version:number,cliModels:CliCatalog,
  store:(row:Binding)=>void,enable:(row:Binding)=>void,remove:(row:Binding)=>void
 }){
  const valid=tasks.filter(t=>permitted(s,id,t))
@@ -226,7 +226,8 @@ function AssignmentPicker({id,s,rows,current,keysSet,version,cliModels,store,ena
  const [manual,type]=useState(false)
  const cli=cliWriters.includes(id)
  const catalog=useCatalog(id,!!role&&!!connector(id)?.catalog&&keysSet.includes(credentialFor(id,s.vertexAuth)),version,role==='metadata'?'vision':role)
- const options:string[]=cli&&role!=='image'?['CLI default',...cliModels]:catalog.list.length?catalog.list:role==='image'?imageChoices(id):['Vertex','VertexExpress'].includes(id)?googleModels:[]
+ const available=cliModels.models.filter(m=>role!=='vision'||!cliModels.noVision.includes(m))
+ const options:string[]=cli?[...new Set([...available,role==='image'&&id==='Antigravity CLI'?'image-generator':'CLI default'])]:catalog.list.length?catalog.list:role==='image'?imageChoices(id):['Vertex','VertexExpress'].includes(id)?googleModels:[]
  const input=manual||!options.length
  const row={task:role,id,model:choice.trim()}
  const [probe,setProbe]=useState({key:'',message:'',running:false})
@@ -243,7 +244,7 @@ function AssignmentPicker({id,s,rows,current,keysSet,version,cliModels,store,ena
  <h3>{tr("Models and tasks")}</h3>
  {role?<><div className="pickLine">
  <div>{tr('Task')}<Choice label="Task" value={tr(taskLabels[role])} options={valid.map(t=>tr(taskLabels[t]))} change={v=>{select(valid.find(t=>tr(taskLabels[t])===v)||'');pick('');type(false)}}/></div>
- <div>{tr('Model')}{input?<input aria-label={tr('Model')} dir="ltr" value={choice} placeholder={tr('Model ID')} maxLength={180} onChange={e=>pick(e.target.value)}/>:<Choice label="Model" value={choice||'Choose model'} options={options} change={pick}/>}</div>
+ <div>{tr('Model')}{input?<input aria-label={tr('Model')} dir="ltr" value={choice} placeholder={tr('Model ID')} maxLength={180} onChange={e=>pick(e.target.value)}/>:<Choice label="Model" names={cli?cliModels.labels:undefined} value={choice||'Choose model'} options={options} change={pick}/>}</div>
  <button disabled={!/^[a-zA-Z0-9][\w./:@-]{0,179}$/.test(row.model)&&!(cli&&row.model==='CLI default')||exists||!input&&!options.includes(row.model)} onClick={()=>{store(row);pick('')}}>{tr('Add to list')}</button>
  </div>
  {options.length>0&&role!=='image'&&<button className="manualID" onClick={()=>{type(!manual);pick('')}}>{tr(manual?'Choose model':'Enter model ID')}</button>}
@@ -251,7 +252,7 @@ function AssignmentPicker({id,s,rows,current,keysSet,version,cliModels,store,ena
  <button disabled={probe.running||!row.model||!permitted(s,id,role)} onClick={test}>{tr('Test selected task')}</button>
  <small role="status">{probe.key===candidate?tr(probe.message):tr(role==='vision'?'Recognition sends a reduced preview. Test uses a synthetic image.':'Test uses sample text and may consume quota.')}</small>
  </div>}
- {cli&&role==='image'&&<small>{tr('Antigravity uses its built-in image generator. Image quota is not shown.')}</small>}
+ {cli&&role==='image'&&<small>{tr('The selected CLI model controls the built-in image tool. The image engine and quota are managed by the provider.')}</small>}
  {exists&&<small>{tr('Already in list')}</small>}</>:<small>{tr('Disabled')}</small>}
  <div className="bindRow bindHead"><span>{tr('Model')}</span><span>{tr('Task')}</span><span>{tr('Active')}</span><span/></div>
  {rows.filter(r=>family(r.id)===family(id)).map(r=>{
@@ -259,7 +260,7 @@ function AssignmentPicker({id,s,rows,current,keysSet,version,cliModels,store,ena
   const old=current.find(a=>a.task===r.task)
   const hint=old?.model?tr('Replaces')+' '+method(old.id)+' / '+old.model:tr('Activate')
   return <div className="bindRow" key={r.id+'|'+r.task+'|'+r.model}>
-   <bdi dir="ltr">{r.model}<small>{method(r.id)}</small></bdi><span>{tr(taskLabels[r.task])}</span>
+   <bdi dir="ltr">{r.id===id&&cli?cliModels.labels[r.model]||r.model:r.model}<small>{method(r.id)}</small></bdi><span>{tr(taskLabels[r.task])}</span>
    {on?<strong className="taskBadge">✓ {tr('Active')}</strong>:<button disabled={!permitted(s,r.id,r.task)} data-tip={hint} onClick={()=>enable(r)}>{tr('Activate')}</button>}
    {!on&&<button aria-label={tr('Remove')+' '+r.model} onClick={()=>remove(r)}>×</button>}
   </div>
@@ -277,13 +278,13 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  const shelf:{names:string[],rows:Binding[]}=inventory(s,current,keysSet)
  const [focus,focusOn]=useState(s.provider)
  const [adding,add]=useState(false)
- const [cliModels,setCliModels]=useState<string[]>([])
+ const [cliModels,setCliModels]=useState<CliCatalog>({models:[],labels:{},noVision:[]})
  const [message,notify]=useState('')
  const group=family(focus)
  const cli=cliWriters.includes(focus)
  const textKey=focus==='Gemini CLI'?'GEMINI_API_KEY':credentialFor(focus,s.vertexAuth)
 
- function openProvider(id:string){focusOn(id);setCliModels([]);add(false);notify('')}
+ function openProvider(id:string){if(focus!==id)setCliModels({models:[],labels:{},noVision:[]});focusOn(id);add(false);notify('')}
  function saveShelf(rows:Binding[],names=shelf.names){
   change('providerShelf',JSON.stringify({names,rows}))
  }
@@ -391,7 +392,7 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  </>}
  </div>
  </details>}
- <ConnectorManager key={"credentials-"+focus} settings={s} method={focus} onModels={setCliModels} keysSet={keysSet} change={change} call={request}
+ <ConnectorManager key={"credentials-"+focus+version} settings={s} method={focus} onModels={setCliModels} keysSet={keysSet} change={change} call={request}
  active={[s.provider,current[1].id,current[0].id,studioOptions(s).autoScale?'Vertex':'',current[3].id]} model={current[0].id===focus?current[0].model:''}/>
  <AssignmentPicker key={focus} id={focus} s={s} rows={shelf.rows} current={current} keysSet={keysSet} version={version} cliModels={cliModels}
  store={r=>{saveShelf([...shelf.rows,r]);notify('')}} enable={selectRow} remove={r=>saveShelf(shelf.rows.filter(a=>!equal(a,r)))}/>

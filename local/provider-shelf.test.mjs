@@ -17,7 +17,7 @@ test('Provider selection and task assignment are independent',()=>{
  assert.deepEqual(shelf.rows.find(r=>r.task==='metadata'&&r.id==='Gemini'),before[3])
  assert(methods('Google').includes('Antigravity CLI'))
  assert(!permitted(s,'Fal','metadata'))
- assert(!permitted(s,'Codex CLI','image'))
+ assert(permitted(s,'Codex CLI','image'))
  const other=activate(stored,before,{task:'vision',id:'OpenAI',model:'new'})
  assert.equal(other.metadataProvider,'Gemini')
  assert.deepEqual(assignments(other,JSON.parse(other.modelRoles)).slice(0,2),before.slice(0,2))

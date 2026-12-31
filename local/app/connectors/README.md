@@ -35,3 +35,7 @@ Install the official Google agy binary on PATH, in %LOCALAPPDATA%/agy/bin or in 
 Select Google → Antigravity CLI → Image generation → image-generator. This is the built-in tool and uses the signed-in account. Its internal image model and image quota are not inferred from the text catalog. The desktop adapter requests the selected ratio and resolution in the prompt. Inspect the actual dimensions before export. Antigravity may keep artifacts and conversation history. Only one fresh image in the CLI conversation directory is accepted. If a request fails, check the provider history before retrying. This does not use Google Flow.
 
 For fal.ai the adapter supplies aspect_ratio and resolution directly. Nano Banana 3 includes 8K and Nano Banana 2 includes 0.5K. 8K can consume substantial memory and cost more. Very large files still need to fit the workspace JPEG size limit.
+
+CLI model selection uses Codex app-server model/list, Claude Code initialization, Copilot ACP, Antigravity account data or the saved Gemini API key. Discovery does not run inference. CLI default leaves model selection to the installed client. A catalog entry does not guarantee task access.
+
+For Codex and Antigravity image jobs the selected model directs the image tool. Size and aspect ratio are prompt requests. Import accepts one fresh image from the matching session directory and ignores paths in model replies.

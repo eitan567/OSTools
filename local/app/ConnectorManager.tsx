@@ -1,12 +1,14 @@
-import {useState,useEffect} from 'react'
+import {useState,useEffect,useRef} from 'react'
 import {tr} from './language'
 import {cliWriters,connectors,roleEnabled,pluginRoles,disabledIds,configured} from './connectors/index.mjs'
 
 type Settings=Record<string,string>
 type Call=(body:object)=>Promise<Response>
 const states:Settings={needsKey:'Gemini API key required',keySaved:'Gemini API key saved',missing:'Not installed',installed:'Installed · login unknown',signedIn:'Signed in locally',signedOut:'Sign-in required',unavailable:'Status unavailable',started:'Complete sign-in in the terminal, then refresh',verified:'Test request passed',unexpected:'Unexpected test response'}
-export function ConnectorManager({settings,keysSet,active,change,call,method,model,onModels}:{settings:Settings,keysSet:string[],active:string[],change:(key:string,value:string)=>void,call:Call,method:string,model:string,onModels:(models:string[])=>void}){
+export type CliCatalog={models:string[],labels:Settings,noVision:string[]}
+export function ConnectorManager({settings,keysSet,active,change,call,method,model,onModels}:{settings:Settings,keysSet:string[],active:string[],change:(key:string,value:string)=>void,call:Call,method:string,model:string,onModels:(catalog:CliCatalog)=>void}){
  const writer=method
+ const revision=useRef(0)
  const off:string[]=disabledIds(settings)
  const grants:Record<string,string[]>=pluginRoles(settings)
  const assigned:Settings={vision:active[0],image:active[1]==='Auto'?active[0]:active[1],plan:active[2]==='Use vision provider'?active[0]:active[2]}
@@ -15,19 +17,27 @@ export function ConnectorManager({settings,keysSet,active,change,call,method,mod
  const [pending,setPending]=useState<Settings>({})
  const expanded=cliWriters.includes(writer)
  async function invoke(id:string,action:string){
-  if(id==='Antigravity CLI'&&action!=='cliProbe')updateAccount({models:[],quotas:[]})
+  const ticket=++revision.current
+  if(action!=='cliProbe'){
+   updateAccount({models:[],quotas:[]})
+   onModels({models:[],labels:{},noVision:[]})
+  }
   setPending(old=>({...old,[id]:action}))
   try{
    const result=await (await call({action,provider:id,model:action==='cliProbe'&&id===writer?model:''})).json()
-   if(id==='Antigravity CLI'&&action==='cliCheck')onModels(result.models||[])
-   if(id==='Antigravity CLI'&&result.status==='signedIn')updateAccount({models:result.models||[],quotas:result.quotas||[]})
+   if(ticket!==revision.current)return
+   if(action==='cliCheck'){
+    onModels({models:result.models||[],labels:result.labels||{},noVision:result.noVision||[]})
+    updateAccount({models:result.models||[],quotas:result.quotas||[]})
+   }
    setStatus(old=>({...old,[id]:result.status}))
   }catch(e){setStatus(old=>({...old,[id]:(e as Error).message}))}
   finally{setPending(old=>({...old,[id]:''}))}
  }
  useEffect(()=>{
   if(expanded&&!off.includes(method))void invoke(method,'cliCheck')
- },[expanded])
+  return ()=>{revision.current++}
+ },[expanded,method,off.includes(method),keysSet.includes('GEMINI_API_KEY')])
  useEffect(()=>{setStatus(old=>Object.fromEntries(Object.entries(old).filter(([,s])=>s!=='verified')))},[writer,model])
  return <div className="connectorManager">
  {expanded&&<>
@@ -40,8 +50,9 @@ export function ConnectorManager({settings,keysSet,active,change,call,method,mod
   {id==='Antigravity CLI'&&!disabled&&<>
    {account.quotas.map(q=><small key={q.group+q.period}><bdi dir="ltr">{q.group}</bdi> · {tr(q.period)} <bdi dir="ltr">{q.amount}</bdi> · {tr('Resets')} <bdi>{new Date(q.reset).toLocaleString(settings.language==='he'?'he-IL':'en-US')}</bdi></small>)}
    {state==='signedIn'&&!account.quotas.length&&<small>{tr('Quota unavailable')}</small>}
-   {account.models.length>0&&<small>{account.models.length} {tr('Available models')}</small>}
   </>}
+  {!disabled&&account.models.length>0&&<small>{account.models.length} {tr('Catalog models · access may vary')}{id==='Gemini CLI'?' · Gemini API':''}</small>}
+  {!disabled&&!pending[id]&&!account.models.length&&['signedIn','installed','keySaved'].includes(state)&&<small>{tr('No catalog returned. Use the CLI default or enter a model ID.')}</small>}
   <div>
    <button disabled={disabled||!!pending[id]} onClick={()=>invoke(id,'cliCheck')}>{tr('Refresh status')}</button>
    {id!=='Gemini CLI'&&<button disabled={disabled||!!pending[id]||state==='missing'} onClick={()=>invoke(id,'cliLogin')}>{tr('Sign in')}</button>}

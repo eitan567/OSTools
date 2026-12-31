@@ -4,7 +4,9 @@ export function resolveImage(vision,provider,model){
  const source=!provider||provider==='Auto'?vision:provider
  const choices=imageChoices(source)
  const selected=!model||model==='Auto'?choices[0]:model
- return {provider:source,model:choices.includes(selected)?selected:''}
+ const controller=source==='Codex CLI'||source==='Antigravity CLI'
+ const valid=choices.includes(selected)||controller&&/^[a-zA-Z0-9][\w./:@-]{0,179}$/.test(selected)
+ return {provider:source,model:valid?selected:''}
 }
 export function openSize(ratio,resolution){
  const [w,h]=ratio.split(':').map(Number)
@@ -21,5 +23,5 @@ export function outputOptions(provider,model){
   if(model==='google/nano-banana-3')sizes.push('8K')
   if(model==='fal-ai/nano-banana-2')sizes.unshift('0.5K')
  }
- return {ratios,sizes,promptOnly:provider==='Antigravity CLI'}
+ return {ratios,sizes,promptOnly:provider==='Antigravity CLI'||provider==='Codex CLI'}
 }

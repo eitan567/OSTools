@@ -1,4 +1,7 @@
 const he:Record<string,string>={
+ "The selected CLI model controls the built-in image tool. The image engine and quota are managed by the provider.":"מודל ה־CLI שנבחר מפעיל את כלי התמונות. הספק מנהל את מנוע היצירה ואת המכסה.",
+ "Catalog models · access may vary":"מודלים בקטלוג · השימוש תלוי בהרשאות",
+ "No catalog returned. Use the CLI default or enter a model ID.":"לא התקבלה רשימה. אפשר להשתמש בברירת המחדל או להקליד מזהה מודל.",
  "Choose a metadata model in AI models.":"יש לבחור מודל למטא־דאטה בהגדרות מודלי AI.",
  "CLI tests use sample data and may consume quota. Supported tasks depend on the selected model and account.": "בדיקות CLI משתמשות בנתוני דוגמה ועשויות לצרוך מכסה. תמיכת המשימות תלויה במודל ובחשבון.",
  "Requested in the prompt. Actual dimensions may differ.": "היחס והרזולוציה נשלחים כחלק מהפרומפט. המידות בפועל עשויות להשתנות.",

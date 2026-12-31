@@ -44,7 +44,7 @@ test('connectors restrict roles, CLI names and disabled requests before any I/O'
   assert(supports(id,'plan'))
   assert(supports(id,'metadata'))
   assert.equal(supports(id,'vision'),['Codex CLI','Claude Code'].includes(id))
-  assert.equal(supports(id,'image'),id==='Antigravity CLI')
+  assert.equal(supports(id,'image'),['Codex CLI','Antigravity CLI'].includes(id))
   if(!supports(id,'vision'))await assert.rejects(generate(id,'CLI default',Buffer.alloc(0),env),/unsupported role/)
  }
  await assert.rejects(cliRun('unknown',''),/Unsupported/)

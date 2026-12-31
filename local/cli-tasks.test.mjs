@@ -4,7 +4,8 @@ import {mkdtemp,writeFile,mkdir,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import sharp from 'sharp'
-import {agyArtifact,claudeText} from './app/cli.mjs'
+import {modelEntries} from './app/cli-catalog.mjs'
+import {codexArtifact,agyArtifact,claudeText} from './app/cli.mjs'
 import {outputOptions,resolveImage} from './app/image-models.mjs'
 import {assignments,activate,permitted} from './app/provider-shelf.mjs'
 import {createImage,analyzeAsset} from './app/cloud.mjs'
@@ -16,7 +17,8 @@ test('Model-specific output settings are shared by picker and server',async()=>{
  assert(outputOptions('Antigravity CLI','image-generator').promptOnly)
  assert.equal(resolveImage('Gemini','Antigravity CLI','image-generator').model,'image-generator')
  await assert.rejects(createImage('Fal','fal-ai/nano-banana-pro','sample','4:3','8K',{},()=>assert.fail()),/resolution/)
- await assert.rejects(createImage('Antigravity CLI','gemini-helium-high','sample','1:1','1K',{},()=>assert.fail()),/supported/)
+ for(const [id,name] of [['Codex CLI','gpt-test'],['Antigravity CLI','gemini-helium-high']])assert.equal(resolveImage('Gemini',id,name).model,name)
+ await assert.rejects(createImage('Antigravity CLI','--bad-flag','sample','1:1','1K',{},()=>assert.fail()),/supported/)
 })
 test('CLI assignments preserve independent metadata and vision permissions',async()=>{
  const s={provider:'Gemini',model:'test'}
@@ -32,7 +34,7 @@ test('CLI assignments preserve independent metadata and vision permissions',asyn
  assert.equal(claudeText('{"type":"result","subtype":"success","result":"ok"}'),'ok')
  assert.throws(()=>claudeText('{"type":"result","subtype":"error","result":"ok"}'))
 })
-test('Antigravity imports only one fresh image belonging to this conversation',async()=>{
+test('Codex and Antigravity import only one fresh image belonging to this conversation',async()=>{
  const root=await mkdtemp(join(tmpdir(),'ost-output-test-'))
  const id='01234567-abcd-abcd-abcd-0123456789ab'
  const stream=[{event:'init',conversation_id:id},{event:'result',result:{status:'SUCCESS',conversation_id:id,response:'../outside.jpg'}}].map(x=>JSON.stringify(x)).join('\n')
@@ -44,7 +46,17 @@ test('Antigravity imports only one fresh image belonging to this conversation',a
   await writeFile(join(root,id,'sample.jpg'),img)
   assert.deepEqual(await agyArtifact(stream,0,root),img)
   await assert.rejects(agyArtifact(stream,Date.now()+10000,root))
+  const events=[{type:'thread.started',thread_id:id},{type:'turn.completed'}].map(x=>JSON.stringify(x)).join('\n')
+  assert.deepEqual(await codexArtifact(events,0,root),img)
+  assert.throws(()=>codexArtifact(events.replace(id,'../outside'),0,root))
   await writeFile(join(root,id,'other.jpg'),img)
+  await assert.rejects(codexArtifact(events,0,root))
   await assert.rejects(agyArtifact(stream,0,root))
  }finally{await rm(root,{recursive:true,force:true})}
+})
+
+test('CLI catalogs retain model IDs and exclude hidden or default entries',()=>{
+ assert.deepEqual(modelEntries('Codex CLI',{data:[{model:'text',inputModalities:['text']},{model:'hidden',hidden:true},{model:'--bad'}]}),{models:['text'],labels:{},noVision:['text']})
+ assert.deepEqual(modelEntries('Claude Code',{models:[{value:'default'},{value:'sonnet',displayName:'Sonnet'}]}).labels,{sonnet:'Sonnet'})
+ assert.deepEqual(modelEntries('GitHub Copilot',{configOptions:[{id:'model',options:[{value:'gpt-test'}]}]}).models,['gpt-test'])
 })

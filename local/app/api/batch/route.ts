@@ -212,13 +212,22 @@ export async function POST(req:Request){
     if(!Number.isInteger(target)||target<4||target>100)return fail('Invalid target')
     if(action==='cliLogin'||action==='cliCheck'||action==='cliProbe'){
       if(!process.env.OST_DESKTOP||!cliWriters.includes(provider)||disabledIds(env).includes(provider))return fail('Unavailable CLI')
-      const {cliLogin,cliStatus,cliRun,agyAccount}=await import('../../cli.mjs')
+      const {cliLogin,cliStatus,cliRun,agyAccount,cliCatalog}=await import('../../cli.mjs')
       try{
         if(action==='cliLogin'){await cliLogin(provider);return Response.json({status:'started'})}
         if(action==='cliCheck'){
           const status=await cliStatus(provider)
           if(provider==='Antigravity CLI'&&status==='signedIn')return Response.json({status,...await agyAccount()})
-          if(provider==='Gemini CLI'&&status==='installed')return Response.json({status:env.GEMINI_API_KEY?'keySaved':'needsKey'})
+          if(provider==='Gemini CLI'&&status==='installed'){
+            if(!env.GEMINI_API_KEY)return Response.json({status:'needsKey'})
+            const task=roleEnabled(provider,'plan',env)?'plan':'metadata'
+            const models=await modelCatalog(provider,env,fetch,task).catch(()=>[])
+            return Response.json({status:'keySaved',models})
+          }
+          if(status==='signedIn'||status==='installed'){
+            const catalog=await cliCatalog(provider).catch(()=>({models:[]}))
+            return Response.json({status,...catalog})
+          }
           return Response.json({status})
         }
         if(role==='vision'||role==='metadata'){
