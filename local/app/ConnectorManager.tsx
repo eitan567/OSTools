@@ -26,14 +26,14 @@ export function ConnectorManager({settings,keysSet,active,change,call,method,mod
   finally{setPending(old=>({...old,[id]:''}))}
  }
  useEffect(()=>{
-  if(expanded&&roleEnabled(method,'plan',settings))void invoke(method,'cliCheck')
+  if(expanded&&!off.includes(method))void invoke(method,'cliCheck')
  },[expanded])
  useEffect(()=>{setStatus(old=>Object.fromEntries(Object.entries(old).filter(([,s])=>s!=='verified')))},[writer,model])
  return <div className="connectorManager">
  {expanded&&<>
- <p>{tr('Prompt planning only. Sign in using the provider window. Test sends a fixed text request and may use credits. No library images are sent.')}</p>
+ <p>{tr('CLI tests use sample data and may consume quota. Supported tasks depend on the selected model and account.')}</p>
  <div className="connectorGrid">{[method].map(id=>{
-  const state=status[id],disabled=!roleEnabled(id,'plan',settings)
+  const state=status[id],disabled=off.includes(id)
   return <div className="connector" key={id}>
   <strong dir="ltr">{id}</strong><small role="status">{disabled?tr('Disabled'):pending[id]?'…':tr(states[state]||state||'Refresh status')}</small>
   {id==='Gemini CLI'&&!disabled&&<><small>{tr('API key only. Personal Google sign-in moved to Antigravity CLI. API billing may apply.')}</small></>}
@@ -45,7 +45,7 @@ export function ConnectorManager({settings,keysSet,active,change,call,method,mod
   <div>
    <button disabled={disabled||!!pending[id]} onClick={()=>invoke(id,'cliCheck')}>{tr('Refresh status')}</button>
    {id!=='Gemini CLI'&&<button disabled={disabled||!!pending[id]||state==='missing'} onClick={()=>invoke(id,'cliLogin')}>{tr('Sign in')}</button>}
-   <button disabled={disabled||!!pending[id]||state==='missing'||id==='Gemini CLI'&&!keysSet.includes('GEMINI_API_KEY')} onClick={()=>invoke(id,'cliProbe')}>{tr('Test CLI')}</button>
+   <button disabled={disabled||!!pending[id]||state==='missing'||!roleEnabled(id,'plan',settings)||id==='Gemini CLI'&&!keysSet.includes('GEMINI_API_KEY')} onClick={()=>invoke(id,'cliProbe')}>{tr('Test text')}</button>
   </div></div>
  })}</div></>}
  <details><summary>{tr('Connection permissions')}</summary>
@@ -55,10 +55,10 @@ export function ConnectorManager({settings,keysSet,active,change,call,method,mod
   <label><input type="checkbox" disabled={enabled&&active.includes(id)} checked={enabled} onChange={()=>change('disabledConnectors',JSON.stringify(enabled?[...off,id]:off.filter(x=>x!==id)))}/><bdi>{c.label}</bdi></label>
   {c.roles.map((r:string)=>{
    const list:string[]=grants[id]||c.roles
-   const used=assigned[r]===id||r==='image'&&id===active[3]||r==='vision'&&id===active[4]
+   const used=assigned[r]===id||r==='image'&&id===active[3]||r===(expanded?'metadata':'vision')&&id===active[4]
    return <label key={r}><input type="checkbox" checked={enabled&&list.includes(r)} disabled={!enabled||used&&list.includes(r)}
     onChange={e=>change('pluginRoles',JSON.stringify({...grants,[id]:e.target.checked?[...list,r]:list.filter(x=>x!==r)}))}/>
-    {tr(r==='image'?'Image generation':r==='plan'?'Prompts':'Vision & metadata')}{used&&<small> · {tr('Assigned')}</small>}</label>
+    {tr(r==='image'?'Image generation':r==='plan'?'Prompts':r==='metadata'?'Metadata':expanded?'Image recognition':'Vision & metadata')}{used&&<small> · {tr('Assigned')}</small>}</label>
   })}
   <small>{!enabled?tr('Disabled'):active.includes(id)?tr('Assigned'):c.protocol==='cli'?'CLI':configured(id,settings,keysSet)?tr('Configured'):tr('Not configured')}</small>
   </div>

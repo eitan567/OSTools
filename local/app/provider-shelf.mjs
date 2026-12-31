@@ -1,4 +1,4 @@
-import {connector,connectors,writerFor,roleEnabled,imageChoices} from './connectors/index.mjs'
+import {connector,connectors,metadataRole,writerFor,roleEnabled,imageChoices} from './connectors/index.mjs'
 import {resolveImage} from './image-models.mjs'
 
 const families={
@@ -11,7 +11,7 @@ export const methods=name=>connectors.map(c=>c.id).filter(id=>family(id)===name)
 export const providersList=Array.from(new Set(connectors.map(c=>family(c.id))))
 export const method=id=>connector(id)?.protocol==='cli'?id:id==='Gemini'?'Gemini API':id==='Vertex'?'Vertex AI':id==='VertexExpress'?'Vertex AI Express':id==='Custom'?'OpenAI compatible':family(id)+' API'
 export const tasks=['plan','image','vision','metadata']
-export const permitted=(s,id,task)=>tasks.includes(task)&&roleEnabled(id,task==='metadata'?'vision':task,s)
+export const permitted=(s,id,task)=>tasks.includes(task)&&roleEnabled(id,task==='metadata'?metadataRole(id):task,s)
 export const equal=(a,b)=>a?.id===b?.id&&a?.model===b?.model&&a?.task===b?.task
 export function assignments(s,roles){
  const {writer,writerModel}=writerFor(s.provider,s.model,roles)

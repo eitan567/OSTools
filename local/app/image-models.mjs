@@ -12,3 +12,14 @@ export function openSize(ratio,resolution){
  const unit=Math.floor(Math.sqrt(pixels/(w*h))/16)*16
  return w*unit+'x'+h*unit
 }
+
+export function outputOptions(provider,model){
+ const ratios=['4:3','3:4','1:1','16:9','9:16','3:2','2:3']
+ const sizes=['1K','2K','4K']
+ if(provider==='Fal'){
+  ratios.push('5:4','4:5','21:9','4:1','1:4','8:1','1:8','auto')
+  if(model==='google/nano-banana-3')sizes.push('8K')
+  if(model==='fal-ai/nano-banana-2')sizes.unshift('0.5K')
+ }
+ return {ratios,sizes,promptOnly:provider==='Antigravity CLI'}
+}

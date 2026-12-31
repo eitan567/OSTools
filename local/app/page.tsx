@@ -8,7 +8,7 @@ import {splash} from './splash.mjs'
 import {createPortal} from 'react-dom'
 import manifest from '../package.json'
 import {Inspiration} from './Inspiration'
-import {resolveImage,imageChoices,imageProviders,openSize} from './image-models.mjs'
+import {resolveImage,imageChoices,imageProviders,outputOptions,openSize} from './image-models.mjs'
 import {uniqueNames} from './names'
 import {Children,isValidElement,useEffect,useRef,useState,useMemo} from 'react'
 import {Welcome} from './Welcome'
@@ -151,10 +151,13 @@ function useCatalog(provider:string,enabled:boolean,version=0,role='vision'){
  },[provider,enabled,version,role])
  return {list,info}
 }
-function Preferences({value:v,update,side}:{side?:"left"|"right",value:Options,update:(v:Options)=>void}){
+function Preferences({value:v,update,side,source,image}:{source:string,image:string,side?:"left"|"right",value:Options,update:(v:Options)=>void}){
  const pick=(k:keyof Options,label:string,options:string[])=><div>{tr(label)}<Choice value={String(v[k])} label={label} options={options} change={x=>update({...v,[k]:x,...(k==='generator'?{imageModel:'Auto'}:{})})}/></div>
  const text=(k:keyof Options,label:string,example:string)=><label>{tr(label)}<input maxLength={400} value={String(v[k])} placeholder={example} onChange={e=>update({...v,[k]:e.target.value})}/></label>
  const toggle=(k:keyof Options,label:string)=><label><input type="checkbox" checked={!!v[k]} onChange={e=>update({...v,[k]:e.target.checked})}/> {tr(label)}</label>
+ const {ratios,sizes,promptOnly}=outputOptions(source,image)
+ const dimensions=<><div className="pair">{pick('ratio','Aspect ratio',ratios)}{pick('resolution','Resolution',sizes)}</div>
+ <small>{promptOnly?tr('Requested in the prompt. Actual dimensions may differ.'):source==='OpenAI'?tr('Requested pixels')+' · '+openSize(v.ratio,v.resolution):tr('Sent as image settings')}{v.resolution==='8K'&&' · '+tr('8K uses more memory and may cost more.')}</small></>
  const nums=Array.from({length:100},(_,i)=>String(i+1))
  return <>
  {side!=='right'&&<div className="studioGroup">
@@ -163,7 +166,7 @@ function Preferences({value:v,update,side}:{side?:"left"|"right",value:Options,u
  {text('audience','Audience & intended use','Travel campaigns, web banners')}
  {text('style','Style & composition','Natural light, space for headlines')}
  {text('avoid','Exclude','People, text, busy backgrounds')}
- <div className="pair">{pick('ratio','Aspect ratio',['4:3','3:4','1:1','16:9','9:16','3:2','2:3'])}{pick('resolution','Resolution',['1K','2K','4K'])}</div>
+ {dimensions}
  </details>
 </>}
  </div>}
@@ -172,7 +175,7 @@ function Preferences({value:v,update,side}:{side?:"left"|"right",value:Options,u
  {text('audience','Audience & intended use','Travel campaigns, web banners')}
  {text('style','Style & composition','Natural light, space for headlines')}
  {text('avoid','Exclude','People, text, busy backgrounds')}
- <div className="pair">{pick('ratio','Aspect ratio',['4:3','3:4','1:1','16:9','9:16','3:2','2:3'])}{pick('resolution','Resolution',['1K','2K','4K'])}</div>
+ {dimensions}
 
 </>}
  {!side&&<strong>{tr('Automatic actions')}</strong>}
@@ -223,9 +226,18 @@ function AssignmentPicker({id,s,rows,current,keysSet,version,cliModels,store,ena
  const [manual,type]=useState(false)
  const cli=cliWriters.includes(id)
  const catalog=useCatalog(id,!!role&&!!connector(id)?.catalog&&keysSet.includes(credentialFor(id,s.vertexAuth)),version,role==='metadata'?'vision':role)
- const options:string[]=cli?['CLI default',...cliModels]:catalog.list.length?catalog.list:role==='image'?imageChoices(id):['Vertex','VertexExpress'].includes(id)?googleModels:[]
+ const options:string[]=cli&&role!=='image'?['CLI default',...cliModels]:catalog.list.length?catalog.list:role==='image'?imageChoices(id):['Vertex','VertexExpress'].includes(id)?googleModels:[]
  const input=manual||!options.length
  const row={task:role,id,model:choice.trim()}
+ const [probe,setProbe]=useState({key:'',message:'',running:false})
+ const candidate=JSON.stringify(row)
+ async function test(){
+  setProbe({key:candidate,message:'Testing…',running:true})
+  try{
+   const result=await (await request({action:'cliProbe',role,id,provider:id,model:row.model})).json()
+   setProbe({key:candidate,message:result.status==='verified'?'Test request passed':'Unexpected test response',running:false})
+  }catch(e){setProbe({key:candidate,message:(e as Error).message,running:false})}
+ }
  const exists=rows.some(r=>equal(r,row))
  return <>
  <h3>{tr("Models and tasks")}</h3>
@@ -235,6 +247,11 @@ function AssignmentPicker({id,s,rows,current,keysSet,version,cliModels,store,ena
  <button disabled={!/^[a-zA-Z0-9][\w./:@-]{0,179}$/.test(row.model)&&!(cli&&row.model==='CLI default')||exists||!input&&!options.includes(row.model)} onClick={()=>{store(row);pick('')}}>{tr('Add to list')}</button>
  </div>
  {options.length>0&&role!=='image'&&<button className="manualID" onClick={()=>{type(!manual);pick('')}}>{tr(manual?'Choose model':'Enter model ID')}</button>}
+ {cli&&role!=='image'&&<div className="modelProbe">
+ <button disabled={probe.running||!row.model||!permitted(s,id,role)} onClick={test}>{tr('Test selected task')}</button>
+ <small role="status">{probe.key===candidate?tr(probe.message):tr(role==='vision'?'Recognition sends a reduced preview. Test uses a synthetic image.':'Test uses sample text and may consume quota.')}</small>
+ </div>}
+ {cli&&role==='image'&&<small>{tr('Antigravity uses its built-in image generator. Image quota is not shown.')}</small>}
  {exists&&<small>{tr('Already in list')}</small>}</>:<small>{tr('Disabled')}</small>}
  <div className="bindRow bindHead"><span>{tr('Model')}</span><span>{tr('Task')}</span><span>{tr('Active')}</span><span/></div>
  {rows.filter(r=>family(r.id)===family(id)).map(r=>{
@@ -298,7 +315,7 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
    reload(i=>i+1);reportCheck(null)
   }catch(e){warn((e as Error).message)}finally{wait(false)}
  }
- const missing=[!s.model?.trim()&&'model ID',s.provider==='Vertex'&&!s.GOOGLE_CLOUD_PROJECT?.trim()&&'project ID',s.provider==='Custom'&&!s.CUSTOM_BASE_URL?.trim()&&'base URL',!browserAuth&&!s[credential]?.trim()&&!keysSet.includes(credential)&&(service?'service account JSON':s.provider==='Vertex'?'OAuth access token':'API key')].filter(Boolean)
+ const missing=[!s.model?.trim()&&'model ID',s.provider==='Vertex'&&!s.GOOGLE_CLOUD_PROJECT?.trim()&&'project ID',s.provider==='Custom'&&!s.CUSTOM_BASE_URL?.trim()&&'base URL',!cli&&!browserAuth&&!s[credential]?.trim()&&!keysSet.includes(credential)&&(service?'service account JSON':s.provider==='Vertex'?'OAuth access token':'API key')].filter(Boolean)
  async function testModel(signIn=false){
   wait(true);warn('');reportCheck(null)
   try{
@@ -328,14 +345,14 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  {choice('target','Minimum size (MP)',['4','6','8','12','16','24'])}
  <p>{tr("Auto uses a table on desktop and cards on small screens. The size threshold determines export readiness.")}</p>
  </>:tab==='Creation'?<div className="studio">
- <Preferences value={studioOptions(s)} update={v=>change('studioDefaults',JSON.stringify(v))}/>
+ <Preferences source={current[1].id} image={current[1].model} value={studioOptions(s)} update={v=>change('studioDefaults',JSON.stringify(v))}/>
  <details className="stockPreview"><summary>{tr('Preview examples')}</summary>
  {field('ADOBE_STOCK_KEY','Adobe Stock API key · optional previews',true)}</details>
  </div>:tab==='AI models'?<>
 
  <section className="providerHub">
  <h3>{tr("Active tasks")}</h3><div className="activeMap">{current.map(r=><button key={r.task} onClick={()=>openProvider(r.id)}>
- <strong>{tr(taskLabels[r.task])}</strong><bdi dir="ltr">{r.model||tr('Choose model')}</bdi><small><bdi>{method(r.id)}</bdi>{!cliWriters.includes(r.id)&&!isConfigured(r.id,s,keysSet)&&' · '+tr('Connection required')}</small></button>)}</div>
+ <strong>{tr(taskLabels[r.task])}</strong><bdi dir="ltr">{r.model||tr('Choose model')}</bdi><small><bdi>{method(r.id)}</bdi>{!isConfigured(r.id,s,keysSet)&&' · '+tr('Connection required')}</small></button>)}</div>
  {split&&<div className="splitNote">{tr('Two requests per image. The metadata model receives the description only. Extra costs may apply.')}</div>}
  <div className="providerSplit">
  <aside><div className="shelfTitle">{tr('My providers')} <button aria-label={tr('Add provider')} onClick={()=>add(!adding)}>{adding?'×':'＋'}</button></div>
@@ -795,6 +812,10 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const roles=modelOptions(settings)
  const {provider:generator,model:imageModel}=resolveImage(provider,roles.generator,roles.generator==='Auto'&&roles.imageModel==='Auto'&&imageChoices(provider).includes(model)?model:roles.imageModel)
  const {ratio,resolution,autoMeta,autoScale,autoZip}=options
+ const dimensions=outputOptions(generator,imageModel)
+ const supportedSize=dimensions.ratios.includes(ratio)&&dimensions.sizes.includes(resolution)
+ const [actual,showActual]=useState('')
+
  const ideas=Number(options.ideas),variants=Number(options.variants),total=ideas*variants
  const {writer,writerModel}=writerFor(provider,model,roles)
  const plan={ideas,variants,brief,ratio,audience:options.audience,style:options.style,avoid:options.avoid}
@@ -804,8 +825,8 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const vertexReady=roleEnabled('Vertex','image',settings)&&configured('Vertex')
  const canPlan=(writer!=='Gemini CLI'||keysSet.includes('GEMINI_API_KEY'))&&roleEnabled(writer,'plan',settings)&&(cliWriters.includes(writer)||!!writerModel&&configured(writer))
  const validCount=Number.isInteger(total)&&total>=1&&total<=100
- const metaReady=!settings.metadataModel||configured(settings.metadataProvider)&&roleEnabled(settings.metadataProvider,'vision',settings)
- const canCreate=roleEnabled(generator,'image',settings)&&!!imageModel&&configured(generator)&&(!autoMeta||metaReady&&roleEnabled(provider,'vision',settings)&&!!model.trim()&&configured(provider))&&(!autoScale||vertexReady)&&(!needsPlan||canPlan)
+ const metaReady=settings.metadataModel?configured(settings.metadataProvider)&&permitted(settings,settings.metadataProvider,'metadata'):permitted(settings,provider,'metadata')
+ const canCreate=supportedSize&&roleEnabled(generator,'image',settings)&&!!imageModel&&configured(generator)&&(!autoMeta||metaReady&&roleEnabled(provider,'vision',settings)&&!!model.trim()&&configured(provider))&&(!autoScale||vertexReady)&&(!needsPlan||canPlan)
  async function planBatch(task?:Progress):Promise<PlanItem[]>{
   const all:PlanItem[]=[]
   const group=Math.floor(20/variants)
@@ -851,6 +872,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
     const {row,added}:{row:Row,added:boolean}=await (await request({action:'createImage',prompt:batch[i-1].text.trim(),provider:generator,model:imageModel,ratio,resolution})).json()
     if(!added)throw Error('Duplicate result. Existing image and metadata preserved.')
     created.push(row.id);last([...created])
+    showActual(row.width+' × '+row.height+' px · '+(row.width*row.height/1e6).toFixed(2)+' MP')
     setMade(created.length)
     if(created.length===1)setHasCreations(true)
     await refresh()
@@ -1025,7 +1047,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  ]
  const etsy:LibraryAction={icon:'shop',label:'Etsy',hint:'Create Etsy products',disabled:busy||!chosen.length||chosen.length>100,run:()=>openProducts(true)}
  const pane=(side:'left'|'right')=><fieldset className="studio createControls" disabled={planning}>
- <Preferences side={side} value={options} update={v=>{configureStudio(v);if((['ideas','variants','ratio','style','avoid','audience'] as const).some(k=>v[k]!==options[k]))setPrompts([])}}/>
+ <Preferences source={generator} image={imageModel} side={side} value={options} update={v=>{configureStudio(v);if((['ideas','variants','ratio','style','avoid','audience'] as const).some(k=>v[k]!==options[k]))setPrompts([])}}/>
  {side==='left'&&<><strong>{ideas} × {variants} · {total} {tr(total===1?'image':'images')}</strong></>}
  </fieldset>
  return <main className="shell" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy&&!editing&&!detail&&!creating&&!welcome&&!wizard)run([...e.dataTransfer.files])}}>
@@ -1079,6 +1101,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  {browsing?null:creating?<div className="composer">
  <div className="composeInner">
  <div className="creationHead"><h2>{tr("Create images")}</h2><button className="blue" onClick={browseCreations} data-tip={tr('Browse creations by date')}><Glyph k="creations"/>{tr('Creations')} ({generated.length})</button></div>
+ {actual&&<small role="status">{tr('Last generated image')} · <bdi dir="ltr">{actual}</bdi></small>}
  {producing&&<button role="status" onClick={showQueue}>{tr('Processing batch')} · <bdi dir="ltr">{made} / {batchSize}</bdi> · {tr('Queue')}</button>}
  <fieldset className="studio" disabled={planning}>
  <label>{tr("Brief or topic · optional")}<textarea dir="auto" rows={4} maxLength={3000} placeholder={tr("Leave blank for suggested stock topics, or describe a creative direction…")} value={brief} onChange={e=>{setBrief(e.target.value);setPrompts([])}}/></label>
@@ -1095,11 +1118,15 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <div className="summary"><strong>{ideas} × {variants} = {total} {tr("images")}</strong>
  <small>{tr("Prompts ·")} <bdi dir="ltr">{writer} / {writerModel||'Choose model'}</bdi> {needsPlan?'· automatic':prompts.length?'· reviewed below':'· direct prompt'}</small>
  <small>{tr("Images ·")} <bdi dir="ltr">{generator} / {imageModel||'Choose an image provider'}</bdi> · {generator==='OpenAI'?openSize(ratio,resolution):resolution}</small>
+ {resolution==='8K'&&<small>{tr('8K uses more memory and may cost more.')}</small>}
+ {dimensions.promptOnly&&<small>{tr('Requested in the prompt. Actual dimensions may differ.')}</small>}
+ {autoMeta&&!metaReady&&<small role="alert">{tr('Choose a metadata model in AI models.')}</small>}
  {autoMeta&&<small>{tr("Analysis ·")} <bdi dir="ltr">{provider} / {model||'Choose model'}</bdi> · {size}{tr("px previews")}</small>}
  {autoMeta&&settings.metadataModel&&<small>{tr('Metadata')} · <bdi dir="ltr">{settings.metadataProvider} / {settings.metadataModel}</bdi></small>}
  {autoScale&&<small>{tr("Below")} {target} {tr("MP · full images to Vertex Imagen in")} {region}</small>}
  {variants>1&&<small>{tr("Review variations for meaningful differences before submission. Avoid near duplicates.")}</small>}
  <small>{tr("API charges may apply for planning, generation, analysis and upscaling. Topic ideas are AI suggestions without live sales data.")}</small></div>
+ {!supportedSize&&<div role="alert">{tr('Choose a supported aspect ratio and resolution in Output & style.')}</div>}
  {!validCount&&<div role="alert">{tr("Choose up to 100 images per batch.")}</div>}
  {(!canCreate||!canPlan)&&<button disabled={busy||!!queue.count} onClick={()=>{edit('AI models')}}>{tr("Set up models and credentials")}</button>}
 

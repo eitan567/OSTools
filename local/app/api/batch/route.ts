@@ -78,7 +78,7 @@ export async function GET(req:Request){
   }
   return Response.json(db().prepare('SELECT * FROM assets ORDER BY rowid DESC').all().map(withCreationTime),{headers:{'Cache-Control':'no-store'}})
 }
-async function ingest(bytes:Buffer,name:string,imported:string[]){
+async function ingest(bytes:Buffer,name:string,imported:string[],largeGeneration=false){
   if(!bytes.length||bytes.length>limit)throw Error('Input exceeds 45 MB or is empty')
   const id=createHash('sha256').update(bytes).digest('hex')
   if(lookup(id)){
@@ -96,7 +96,10 @@ async function ingest(bytes:Buffer,name:string,imported:string[]){
     if(png.length>limit)throw Error('Transparent output exceeds 45 MB')
     writeFileSync(cutout(id),png)
   }
-  const {data,info}=await input.flatten({background:'white'}).rotate().toColourspace('srgb').withIccProfile('srgb').jpeg({quality:96,chromaSubsampling:'4:4:4'}).toBuffer({resolveWithObject:true})
+  let {data,info}:{data:Buffer,info:{width:number,height:number}}=await input.flatten({background:'white'}).rotate().toColourspace('srgb').withIccProfile('srgb').jpeg({quality:96,chromaSubsampling:'4:4:4'}).toBuffer({resolveWithObject:true})
+  if(data.length>limit&&largeGeneration&&meta.format==='jpeg'&&!meta.orientation&&meta.space==='srgb'){
+    data=bytes
+  }
   if(data.length>limit)throw Error('Output exceeds 45 MB')
   const small=await sharp(data).resize(640,640,{fit:'inside',withoutEnlargement:true}).jpeg({quality:90}).toBuffer()
   const label=name.split(/[\\/]/).pop()!.replace(/\.[^.]*$/,'').replace(/[^A-Za-z0-9]+/g,'_').slice(0,13)||'image'
@@ -208,7 +211,7 @@ export async function POST(req:Request){
     const {action,role,product,shopId,callback,query,topic,plan,prompt,ratio,resolution,id,ids,changes,field,value,previous,title,category,keywords,issue,target=4,provider,model,size=1024,destination:confirmed}=await req.json()
     if(!Number.isInteger(target)||target<4||target>100)return fail('Invalid target')
     if(action==='cliLogin'||action==='cliCheck'||action==='cliProbe'){
-      if(!process.env.OST_DESKTOP||!cliWriters.includes(provider)||!roleEnabled(provider,'plan',env))return fail('Unavailable CLI')
+      if(!process.env.OST_DESKTOP||!cliWriters.includes(provider)||disabledIds(env).includes(provider))return fail('Unavailable CLI')
       const {cliLogin,cliStatus,cliRun,agyAccount}=await import('../../cli.mjs')
       try{
         if(action==='cliLogin'){await cliLogin(provider);return Response.json({status:'started'})}
@@ -218,6 +221,13 @@ export async function POST(req:Request){
           if(provider==='Gemini CLI'&&status==='installed')return Response.json({status:env.GEMINI_API_KEY?'keySaved':'needsKey'})
           return Response.json({status})
         }
+        if(role==='vision'||role==='metadata'){
+          const expected=['red','blue','green','yellow'][Math.floor(Math.random()*4)]
+          const sample=role==='vision'?await sharp({create:{width:128,height:128,channels:3,background:expected}}).jpeg().toBuffer():null
+          const result=await generate(provider,model||'CLI default',sample,env,fetch,sample?'check':'',sample?'':'A red apple on a plain white background.')
+          return Response.json({status:(sample?'color' in result&&result.color===expected:'title' in result&&result.title&&result.keywords)?'verified':'unexpected'})
+        }
+        if(!roleEnabled(provider,'plan',env))return fail('Prompt permission required')
         const answer=await cliRun(provider,'Return exactly this JSON and nothing else: {"result":"OST_OK"}. Do not use any tools.',model||'',env)
         return Response.json({status:/"result"\s*:\s*"OST_OK"/.test(answer)?'verified':'unexpected'})
       }catch{return fail('CLI request failed. Check installation, login and model.',400)}
@@ -271,7 +281,7 @@ export async function POST(req:Request){
       const bytes=await createImage(provider,model,prompt,ratio,resolution,env)
       const imported:string[]=[]
       const original='generated-'+createHash('sha256').update(bytes).digest('hex').slice(0,12)+'.jpg'
-      const added=await ingest(bytes,original,imported)
+      const added=await ingest(bytes,original,imported,resolution==='8K')
       if(added)db().prepare("UPDATE assets SET generated='ai', generatedAt=? WHERE id=?").run(Date.now(),imported[0])
       return Response.json({row:lookup(imported[0]),added})
     }

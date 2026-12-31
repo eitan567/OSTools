@@ -27,6 +27,7 @@ export function credentialFor(id,auth=''){
 }
 export function configured(id,s,keys){
  if(disabledIds(s).includes(id))return false
+ if(cliWriters.includes(id))return id!=='Gemini CLI'||keys.includes('GEMINI_API_KEY')
  if(id==='Vertex'&&!s.GOOGLE_CLOUD_PROJECT?.trim())return false
  if(id==='Vertex'&&s.vertexAuth==='Google account')return true
  if(id==='Custom'&&!s.CUSTOM_BASE_URL?.startsWith('https://'))return false
@@ -57,3 +58,5 @@ export function pluginRoles(settings){
 export function roleEnabled(id,role,settings){
  return supports(id,role)&&!disabledIds(settings).includes(id)&&(pluginRoles(settings)[id]?.includes(role)??true)
 }
+
+export const metadataRole=id=>cliWriters.includes(id)?'metadata':'vision'

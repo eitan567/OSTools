@@ -2,11 +2,11 @@
 
 Open My providers on the activity bar or Settings → AI models. Add a provider with +, select a connection, and choose a task and model. Add to list saves a candidate in the draft. Activate replaces the previous selection for just that task. Save settings to keep the draft. Saving and refreshing connections also persists assignments. The four task summaries show the selected model and connection, not verified availability.
 
-Credentials stay in the existing workspace vault. Provider membership and inactive model rows live in providerShelf. Only the active assignments drive generation, prompt planning, recognition and metadata. When recognition and metadata share a connection and model, one call handles both. Otherwise the recognition provider receives the preview, then the metadata provider receives a text description. This may incur two charges. CLI adapters currently support prompt planning only.
+Credentials stay in the existing workspace vault. Provider membership and inactive model rows live in providerShelf. Only the active assignments drive generation, prompt planning, recognition and metadata. When recognition and metadata share a connection and model, one call handles both. Otherwise the recognition provider receives the preview, then the metadata provider receives a text description. This may incur two charges. All CLI adapters support prompt planning and metadata from a text description. Codex CLI and Claude Code also support reduced image previews. Check compatibility with the selected model before a batch.
 
 ## Command-line tools on Windows
 
-Open CLI connections, sign in with the provider's own terminal and refresh. Codex and Claude support a local sign-in check. Copilot reports installation only. Gemini CLI uses the saved Gemini API key for text requests, with API billing. Personal Google sign-in is available through Antigravity CLI. Test CLI sends a fixed text probe, which may consume quota. Choose a model or enter an optional model ID in the provider card. Preview prompts sends the brief to the selected provider. Image files are never attached to CLI requests.
+Open CLI connections, sign in with the provider's own terminal and refresh. Codex and Claude support a local sign-in check. Copilot reports installation only. Gemini CLI uses the saved Gemini API key for text requests, with API billing. Personal Google sign-in is available through Antigravity CLI. Test CLI sends a fixed text probe, which may consume quota. Choose a model or enter an optional model ID in the provider card. Preview prompts sends the brief to the selected provider. Vision tasks attach a reduced JPEG only to the selected vision CLI. Text-only metadata uses the description from the selected recognition model. CLI tests may consume quota.
 
 OSTools looks for native binaries on PATH and in the user's .local/bin, supported npm installations, the Codex Windows Store app and an app-specific directory. To install the tested optional tools separately on Windows x64 using modern npm, run in PowerShell
 
@@ -29,3 +29,9 @@ To share one connection, assign a supported model from it to each task. To split
 ## Antigravity CLI
 
 Install the official Google agy binary on PATH, in %LOCALAPPDATA%/agy/bin or in the private OSTools CLI folder. Tested with agy 1.6.7. Refresh status checks login --status, then models and usage --json. Quotas are model group allowances, not image counts. Select Prompts, choose a model or CLI default, add and activate the row, and save settings. The planning adapter uses one streamed text turn in a temporary directory with plan mode and sandbox requested. Google manages account sessions and conversation retention. No image files or OSTools API keys are passed to agy.
+
+## Antigravity image creation
+
+Select Google → Antigravity CLI → Image generation → image-generator. This is the built-in tool and uses the signed-in account. Its internal image model and image quota are not inferred from the text catalog. The desktop adapter requests the selected ratio and resolution in the prompt. Inspect the actual dimensions before export. Antigravity may keep artifacts and conversation history. Only one fresh image in the CLI conversation directory is accepted. If a request fails, check the provider history before retrying. This does not use Google Flow.
+
+For fal.ai the adapter supplies aspect_ratio and resolution directly. Nano Banana 3 includes 8K and Nano Banana 2 includes 0.5K. 8K can consume substantial memory and cost more. Very large files still need to fit the workspace JPEG size limit.
