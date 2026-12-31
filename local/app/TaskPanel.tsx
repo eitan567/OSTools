@@ -2,8 +2,9 @@ import {tr} from './language'
 import {useEffect,useRef,useState} from 'react'
 
 type Phase='Waiting'|'Running'|'Pausing'|'Paused'|'Stopping'|'Stopped'|'Done'|'Failed'
-type Task={id:number,label:string,total:number,done:number,stage:string,phase:Phase}
+type Task={warning?:string,id:number,label:string,total:number,done:number,stage:string,phase:Phase}
 export type Progress={
+ warn:(message:string)=>void
  pause:(reason:string)=>void
  before:(stage:string)=>Promise<void>
  completed:(count:number)=>void
@@ -35,6 +36,7 @@ export function useTaskQueue(note:(s:string)=>void){
   update(task,{phase:'Running',stage:'Starting…'})
   try{
    await job.run({
+    warn(message){update(task,{warning:[task.warning,message].filter(Boolean).join(' ')})},
     pause(reason){q.paused=true;setPaused(true);update(task,{stage:reason})},
     async before(stage){
      if(q.paused&&task.phase!=='Stopping'&&!q.closed){
@@ -47,8 +49,8 @@ export function useTaskQueue(note:(s:string)=>void){
     },
     completed(done){update(task,{done})}
    })
-   update(task,{phase:'Done',done:task.total,stage:'Completed'})
-   note(task.label+' · '+task.total+' completed')
+   update(task,{phase:'Done',done:task.total,stage:task.warning||'Completed'})
+   note(task.label+' · '+task.total+' completed'+(task.warning?' · '+task.warning:''))
   }catch(e){
    const cancelled=e===stopped
    const stage=cancelled?'Completed work is saved':task.stage+' · '+(e instanceof Error?e.message:String(e))
@@ -109,9 +111,9 @@ export function QueueBanner({queue,open}:{queue:ReturnType<typeof useTaskQueue>,
  const pending=queue.tasks.filter(t=>!finished(t))
  const current=pending[0]
  const [dismissed,dismiss]=useState(0)
- const failure=queue.tasks.find(t=>t.phase==='Failed'&&t.id>dismissed)
+ const failure=queue.tasks.find(t=>(t.phase==='Failed'||t.phase==='Done'&&t.warning)&&t.id>dismissed)
  if(!current&&!failure)return null
- if(!current&&failure)return <div className="jobNotice failed"><button onClick={open}>{tr('Job failed')} · <bdi dir="ltr">{failure.label}</bdi> · {tr('View queue')}</button><button onClick={()=>dismiss(failure.id)}>×</button></div>
+ if(!current&&failure)return <div className={'jobNotice '+(failure.phase==='Failed'?'failed':'partial')}><button onClick={open}>{tr(failure.phase==='Failed'?'Job failed':'Completed with warnings')} · <bdi dir="ltr">{failure.label}</bdi> · {tr('View queue')}</button><button onClick={()=>dismiss(failure.id)}>×</button></div>
  return <div className="jobNotice"><button className="jobNow" onClick={open} aria-live="polite">
  <i className={current.phase==='Running'?'spin':''}/>
  <strong>{tr(current.phase)} · <bdi dir="ltr">#{current.id}</bdi></strong><bdi dir="ltr" data-tip={current.label+' · '+current.stage}>{current.stage} · {current.label}</bdi>

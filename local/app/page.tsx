@@ -888,7 +888,20 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const canPlan=!unassigned(settings,'plan')&&(writer!=='Gemini CLI'||keysSet.includes('GEMINI_API_KEY'))&&roleEnabled(writer,'plan',settings)&&(cliWriters.includes(writer)||!!writerModel&&configured(writer))
  const validCount=Number.isInteger(total)&&total>=1&&total<=100
  const metaReady=!unassigned(settings,'metadata')&&(settings.metadataModel?configured(settings.metadataProvider)&&permitted(settings,settings.metadataProvider,'metadata'):permitted(settings,provider,'metadata'))
- const canCreate=!unassigned(settings,'image')&&supportedSize&&roleEnabled(generator,'image',settings)&&!!imageModel&&configured(generator)&&(!autoMeta||metaReady&&roleEnabled(provider,'vision',settings)&&!!model.trim()&&configured(provider))&&(!autoScale||vertexReady)&&(!needsPlan||canPlan)
+ const generatorReady=!unassigned(settings,'image')&&roleEnabled(generator,'image',settings)&&!!imageModel&&configured(generator)
+ const visionReady=roleEnabled(provider,'vision',settings)&&!!model.trim()&&configured(provider)
+ const runMeta=autoMeta&&metaReady&&visionReady
+ const runScale=autoScale&&vertexReady
+ const omissions=[
+  autoMeta&&!runMeta&&tr(!metaReady?'Metadata is unavailable. Analysis and automatic naming will be skipped.':'Image recognition is unavailable. Metadata and automatic naming will be skipped.'),
+  autoScale&&!runScale&&tr('Vertex Imagen is unavailable. Images will keep their original dimensions.')
+ ].filter(Boolean).join(' ')
+ const blocker=!validCount?tr('Choose up to 100 images per batch.'):
+  !generatorReady?tr('Select and connect an image generator in AI models.'):
+  !supportedSize?tr('Choose a supported aspect ratio and resolution in Output & style.'):
+  needsPlan&&!canPlan?tr('Connect a prompt writer or enter a direct prompt for one image.'):
+  prompts.some(p=>!p.text.trim())?tr('Fill in the empty prompts before creating images.'):''
+ const canCreate=!blocker
  async function planBatch(task?:Progress):Promise<PlanItem[]>{
   const all:PlanItem[]=[]
   const group=Math.floor(20/variants)
@@ -914,7 +927,9 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  }
  async function createBatch(){
   if(busy||!validCount||!canCreate)return
-  if(generator==='Flow'&&automaticFlow&&!await approve(tr('Send prompts to the paired Flow project? Check the account first. Generation can consume credits.')+' × '+total))return
+  const flowConfirmation=generator==='Flow'&&automaticFlow?tr('Send prompts to the paired Flow project? Check the account first. Generation can consume credits.')+' × '+total:''
+  const confirmation=[omissions,flowConfirmation,omissions&&tr('Continue without these steps for this batch only?')].filter(Boolean).join(' ')
+  if(confirmation&&!await approve(confirmation))return
   if(remember){
    setBusy(true)
    try{await persist({studioDefaults:JSON.stringify(options)})}
@@ -924,6 +939,8 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
   queue.add('Create · '+generator+' / '+imageModel+' · '+ratio+' · '+resolution,total,[],async task=>{
   setBatchSize(total);setProducing(true);setMade(0)
   const created:string[]=[]
+  if(omissions)task.warn(omissions)
+  let analyze=runMeta,upscale=runScale
   try{
    const direct=[brief,options.style,options.audience,options.avoid&&'Exclude '+options.avoid].filter(Boolean).join('. ')
    const batch=prompts.length?prompts:needsPlan?await planBatch(task):[{text:direct}]
@@ -950,19 +967,30 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
     setMade(created.length)
     if(created.length===1)setHasCreations(true)
     await refresh()
-    if(autoMeta){
+    if(analyze){
      await task.before('Analyzing preview '+progress)
-     await request({action:'cloud',id:row.id,provider,model:model.trim(),size,previous:[row.title??null,row.category??null,row.keywords??null,row.metadataSource??null]})
-     const library=await refresh();const current=library.find(r=>r.id===row.id)
-     if(current?.title&&current.metadataSource==='cloud'&&!current.exportName){
-      await task.before('Naming '+progress)
-      const name=uniqueNames(library,[{id:row.id,text:current.title}])[0]
-      await request({action:'rename',changes:[{id:row.id,text:current.title,previous:current.name,expected:name}]})
+     try{
+      await request({action:'cloud',id:row.id,provider,model:model.trim(),size,previous:[row.title??null,row.category??null,row.keywords??null,row.metadataSource??null]})
+      const library=await refresh();const current=library.find(r=>r.id===row.id)
+      if(current?.title&&current.metadataSource==='cloud'&&!current.exportName){
+       await task.before('Naming '+progress)
+       const name=uniqueNames(library,[{id:row.id,text:current.title}])[0]
+       await request({action:'rename',changes:[{id:row.id,text:current.title,previous:current.name,expected:name}]})
+      }
+     }catch(e){
+      if(!(e instanceof Error))throw e
+      analyze=false
+      task.warn('Metadata or naming stopped at '+progress+' · '+e.message)
      }
     }
-    if(autoScale&&row.width*row.height<target*1e6){
+    if(upscale&&row.width*row.height<target*1e6){
      await task.before('Upscaling in Vertex AI '+progress)
-     await request({action:'upscale',id:row.id,target})
+     try{await request({action:'upscale',id:row.id,target})}
+     catch(e){
+      if(!(e instanceof Error))throw e
+      upscale=false
+      task.warn('Upscaling stopped at '+progress+' · '+e.message)
+     }
     }
     task.completed(i)
     await refresh()
@@ -970,8 +998,12 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
    if(autoZip){
     await task.before('ZIP export')
     const library=await refresh()
-    if(library.filter(r=>created.includes(r.id)&&status(r)==='Ready').length!==total)throw Error('Resolve pending metadata or size warnings first.')
-    await downloadBatch(created)
+    if(library.filter(r=>created.includes(r.id)&&status(r)==='Ready').length!==total){
+     task.warn('ZIP skipped. Review metadata and image sizes in the library.')
+    }else{
+     try{await downloadBatch(created)}
+     catch(e){if(!(e instanceof Error))throw e;task.warn('ZIP export failed · '+e.message)}
+    }
    }
   }finally{setProducing(false);await refresh().catch(()=>{})}
   })
@@ -1187,8 +1219,14 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  {generator==='Flow'&&!unassigned(settings,'image')&&<>
  <label><input type="checkbox" checked={automaticFlow} onChange={e=>automateFlow(e.target.checked)}/> {tr('Automate with Chrome extension')}</label>
  {automaticFlow&&<FlowConnect/>}</>}
+ {blocker&&<div className="creationWarning" role="alert">{blocker}</div>}
+ {omissions&&<div className="creationWarning" role="status">
+ <strong>{tr('Optional steps unavailable')}</strong>
+ <span>{omissions} {autoZip&&tr('ZIP export requires all images to be ready.')}</span>
+ <button disabled={busy||!!queue.count} onClick={()=>edit('AI models')}>{tr('AI models')}</button>
+ </div>}
  <div className="composeActions"><button data-tip={tr('Plan prompts for review before generating images')} disabled={busy||!validCount||!canPlan} onClick={previewPlan}>{planning?'Planning…':prompts.length?'Suggest new prompts':tr('Preview prompts')}</button>
- <button data-tip={tr('Start the batch with the selected generator. Usage charges may apply.')} className="primary" disabled={busy||planning||!validCount||!canCreate||prompts.some(p=>!p.text.trim())} onClick={createBatch}>{generator==='Flow'&&!automaticFlow?tr('Prepare for Flow'):needsPlan?tr('Plan & create'):tr('Create')} {total} {tr(total===1?'image':'images')}</button></div>
+ <button data-tip={tr('Start the batch with the selected generator. Usage charges may apply.')} className="primary" disabled={busy||planning||!canCreate} onClick={createBatch}>{generator==='Flow'&&!automaticFlow?tr('Prepare for Flow'):needsPlan?tr('Plan & create'):tr('Create')} {total} {tr(total===1?'image':'images')}</button></div>
  {prompts.map((p,i)=><label key={i}>{i+1}. {p.topic}<small>{p.reason}</small><textarea dir="ltr" rows={3} maxLength={4000} value={p.text} onChange={e=>setPrompts(prompts.map((q,j)=>i===j?{...q,text:e.target.value}:q))}/></label>)}
  {problem&&<div role="alert">{problem}</div>}
 
@@ -1197,16 +1235,13 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <small>{tr("Images ·")} <bdi dir="ltr">{generator==='Flow'?'Google Flow Browser':generator} / {unassigned(settings,'image')?tr('Choose model'):displayModel(imageModel)||tr('Choose model')}</bdi> · {generator==='OpenAI'?openSize(ratio,resolution):resolution}</small>
  {resolution==='8K'&&<small>{tr('8K uses more memory and may cost more.')}</small>}
  {dimensions.promptOnly&&<small>{tr('Requested in the prompt. Actual dimensions may differ.')}</small>}
- {autoMeta&&!metaReady&&<small role="alert">{tr('Choose a metadata model in AI models.')}</small>}
- {autoMeta&&<small>{tr("Analysis ·")} <bdi dir="ltr">{provider} / {displayModel(model)||tr('Choose model')}</bdi> · {size}{tr("px previews")}</small>}
- {autoMeta&&metaReady&&settings.metadataModel&&<small>{tr('Metadata')} · <bdi dir="ltr">{settings.metadataProvider} / {displayModel(settings.metadataModel)}</bdi></small>}
- {autoScale&&<small>{tr("Below")} {target} {tr("MP · full images to Vertex Imagen in")} {region}</small>}
+ {runMeta&&<small>{tr("Analysis ·")} <bdi dir="ltr">{provider} / {displayModel(model)||tr('Choose model')}</bdi> · {size}{tr("px previews")}</small>}
+ {runMeta&&settings.metadataModel&&<small>{tr('Metadata')} · <bdi dir="ltr">{settings.metadataProvider} / {displayModel(settings.metadataModel)}</bdi></small>}
+ {runScale&&<small>{tr("Below")} {target} {tr("MP · full images to Vertex Imagen in")} {region}</small>}
  {variants>1&&<small>{tr("Review variations for meaningful differences before submission. Avoid near duplicates.")}</small>}
  <small>{tr("API charges may apply for planning, generation, analysis and upscaling. Topic ideas are AI suggestions without live sales data.")}</small></div>
  {generator==='Flow'&&!automaticFlow&&!unassigned(settings,'image')&&<small>{tr('Flow uses your browser. Review the prompt in Flow and import the downloaded results. No API key required.')}</small>}
- {!supportedSize&&<div role="alert">{tr('Choose a supported aspect ratio and resolution in Output & style.')}</div>}
- {!validCount&&<div role="alert">{tr("Choose up to 100 images per batch.")}</div>}
- {(!canCreate||!canPlan)&&<button disabled={busy||!!queue.count} onClick={()=>{edit('AI models')}}>{tr("Set up models and credentials")}</button>}
+ {(!generatorReady||!canPlan)&&!omissions&&<button disabled={busy||!!queue.count} onClick={()=>{edit('AI models')}}>{tr("Set up models and credentials")}</button>}
 
  <label><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> {tr("Save these preferences as defaults")}</label>
  </fieldset>
@@ -1288,7 +1323,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <strong>{proposed[i]||'Use English letters or numbers'}</strong></label></div>)}</div>
  <footer><button disabled={busy} onClick={()=>propose([])}>{tr("Cancel")}</button><button disabled={busy||proposed.some(n=>!n)} className="primary" onClick={saveNames}>{tr("Apply names")}</button></footer>
  </Modal>}
- {flowStep&&<FlowDialog step={flowStep} analysis={autoMeta?provider:''}/>}
+ {flowStep&&<FlowDialog step={flowStep} analysis={runMeta?provider:''}/>}
  {welcome&&!opening&&<Modal title={tr('Welcome to OSTools')} close={()=>home(false)}>
  <Welcome locked={!!queue.count} call={request} settings={settings} persist={persist} total={rows.length} ready={ready.length} writer={writer} model={canPlan?writerModel:''}
  close={()=>home(false)} wizard={launchWizard}

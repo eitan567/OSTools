@@ -691,3 +691,8 @@ html[dir=rtl] .desk .foot .aboutBadge{direction:ltr;border-left:0;border-right:1
 .shell dialog .providerHub .modelCaption .manualID{min-height:0;height:auto;line-height:inherit;padding:0;font-size:12px}
 .shell dialog .providerHub .pickLine .choice>button{height:38px;margin-top:5px}
 .shell dialog .providerHub .pickLine .choice{margin-top:0}
+
+.shell .desk .creationWarning{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;background:#342d21;color:#ffe3b2;border-inline-start:3px solid #e8af58;border-radius:4px;padding:10px 12px;margin-block:8px;line-height:1.45}
+.shell .desk .creationWarning span{flex:1 1 260px}
+.shell .desk .creationWarning button{color:inherit;border:1px solid #947546;padding:5px 10px}
+.shell .jobNotice.partial{background:#342d21;color:#ffe3b2}
