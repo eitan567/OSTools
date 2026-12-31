@@ -17,3 +17,9 @@ Account terms, model access and usage charges depend on each provider. IDE exten
 Register a manifest in index.mjs. Use a stable id, protocol, key names, supported roles and image IDs. For an OpenAI-compatible chat service add a fixed HTTPS base to openai.mjs. For a new protocol implement its request and response adapters in cloud.mjs and add mocked provider tests. CLI binaries and arguments are limited to the fixed server-side commands in cli.mjs. Only include non-secret metadata in manifests. Rebuild the desktop app after changes.
 
 Run node --test provider.test.mjs cloud.test.mjs studio.test.mjs from local.
+
+## Plugin permissions
+
+The AI plugins panel lists bundled provider manifests. Each plugin declares the roles supported by its adapter. The workspace stores a subset in pluginRoles, keyed by provider ID. Legacy workspaces start with the declared capabilities. The selectors and server check the subset before use. Switch an assigned role to another provider before revoking it.
+
+For a shared Google or OpenAI connection, choose Use vision connection and pick a generation model. Auto uses the default image endpoint. A provider change resets shared model overrides. For separate connections, choose Separate generator and select the image plugin. CLI plugins only accept text for prompt planning.

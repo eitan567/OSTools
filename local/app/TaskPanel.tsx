@@ -90,15 +90,30 @@ export function TaskPanel({queue}:{queue:ReturnType<typeof useTaskQueue>}){
  return <div className="taskList">
  <div className="queueActions">
  <small>{tr("Keep this window open. Pause and stop take effect between requests.")}</small>
- <button disabled={!paused&&!count} onClick={toggle}>{paused?'Resume':'Pause'}</button>
+ <button disabled={!paused&&!count} onClick={toggle}>{tr(paused?'Resume':'Pause')}</button>
  <button disabled={!tasks.some(finished)} onClick={clear}>{tr("Clear finished")}</button>
  </div>
  {!tasks.length&&<p>{tr("Generation, analysis and upscaling jobs will appear here.")}</p>}
- {tasks.map(task=><div className="job" key={task.id} data-phase={task.phase}>
- <div><strong>{task.label}</strong><small>{task.stage}</small></div>
+ {tasks.map(task=><div className="job" dir="ltr" key={task.id} data-phase={task.phase}>
+ <div><strong>#{task.id} · {task.label}</strong><small>{task.stage}</small></div>
  <div><span>{task.phase} · {task.done}/{task.total}</span>
  <progress aria-label={task.label} value={task.done} max={task.total}/></div>
  {!finished(task)&&<button disabled={task.phase==='Stopping'} onClick={()=>cancel(task.id)}>{task.phase==='Waiting'?'Cancel':'Stop'}</button>}
  </div>)}
  </div>
+}
+
+export function QueueBanner({queue,open}:{queue:ReturnType<typeof useTaskQueue>,open:()=>void}){
+ const pending=queue.tasks.filter(t=>!finished(t))
+ const current=pending[0]
+ const [dismissed,dismiss]=useState(0)
+ const failure=queue.tasks.find(t=>t.phase==='Failed'&&t.id>dismissed)
+ if(!current&&!failure)return null
+ if(!current&&failure)return <div className="jobNotice failed"><button onClick={open}>{tr('Job failed')} · <bdi dir="ltr">{failure.label}</bdi> · {tr('View queue')}</button><button onClick={()=>dismiss(failure.id)}>×</button></div>
+ return <div className="jobNotice"><button className="jobNow" onClick={open} aria-live="polite">
+ <i className={current.phase==='Running'?'spin':''}/>
+ <strong>{tr(current.phase)} · <bdi dir="ltr">#{current.id}</bdi></strong><bdi dir="ltr" data-tip={current.label+' · '+current.stage}>{current.stage} · {current.label}</bdi>
+ <progress value={current.done} max={current.total}/><bdi dir="ltr">{current.done}/{current.total}</bdi>
+ {pending.length>1&&<strong>{tr('Waiting')} · {pending.length-1}</strong>}
+ </button><small>{tr('One job at a time. Keep this window open.')}</small><button onClick={open}>{tr('View queue')}</button></div>
 }

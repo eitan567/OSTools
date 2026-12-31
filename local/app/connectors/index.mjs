@@ -43,3 +43,17 @@ export function writerFor(provider,model,roles){
  const writerModel=cliWriters.includes(writer)?roles.writerModel?.trim()||'CLI default':roles.writerModel?.trim()||(writer===provider?model?.trim():'')||''
  return {writer,writerModel}
 }
+
+export function pluginRoles(settings){
+ const roles={}
+ try{
+  const saved=JSON.parse(settings.pluginRoles||'{}')
+  for(const {id,roles:allowed} of connectors){
+   if(Array.isArray(saved[id]))roles[id]=allowed.filter(r=>saved[id].includes(r))
+  }
+ }catch{}
+ return roles
+}
+export function roleEnabled(id,role,settings){
+ return supports(id,role)&&!disabledIds(settings).includes(id)&&(pluginRoles(settings)[id]?.includes(role)??true)
+}

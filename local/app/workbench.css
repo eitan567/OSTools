@@ -543,3 +543,59 @@ html[dir=rtl] .shell dialog .fields input[type=password]:placeholder-shown{text-
 html[dir=rtl] .desk .foot{direction:rtl;padding-left:0;padding-right:10px}
 html[dir=rtl] .desk .foot :is(.msg,.recentBatch){text-align:right}
 html[dir=rtl] .desk .foot .aboutBadge{direction:ltr;border-left:0;border-right:1px solid #ffffff36}
+
+/* Preserve technical text order independently of workspace language. */
+.desk .job,.desk .logLines,.desk .taskList>p{direction:ltr;text-align:left;unicode-bidi:isolate;overflow-wrap:anywhere}
+.desk .output .panelTitle .tool{margin:0;margin-inline-start:auto}
+.desk .queueActions small{margin:0;margin-inline-end:auto}
+.desk .queueActions{justify-content:flex-start;text-align:start}
+.desk .rail{min-height:0;overflow-y:auto;overflow-x:hidden}
+.desk .rail .tool{flex-shrink:0}
+.desk .jobNotice,.desk .jobNotice .jobNow{display:flex;align-items:center;gap:9px;min-width:0}
+.desk .jobNotice{flex:none;padding:5px 10px;background:#143555;border-bottom:1px solid #346ba3;container-type:inline-size}
+.desk .jobNotice.failed{background:#632e35}
+.desk .jobNotice button{color:white;background:transparent;white-space:nowrap;padding:5px;overflow:hidden;text-overflow:ellipsis}
+.desk .jobNotice .jobNow{flex:1;font-size:13px}
+.desk .jobNow bdi:first-of-type{overflow:hidden;text-overflow:ellipsis}
+.desk .jobNow progress{width:12%;height:7px;accent-color:#8ed0ff}
+.desk .jobNotice small{margin:0;color:#c6e0fc}
+.desk .jobNotice .jobNow strong,.desk .jobNotice .jobNow progress{flex:none}
+.desk .jobNotice .jobNow bdi:first-of-type{flex:1;min-width:0;text-align:left}
+@container(max-width:1050px){.desk .jobNotice small{display:none}}
+@container(max-width:580px){.desk .jobNotice>button:last-child,.desk .jobNow progress{display:none}}
+@container(max-width:390px){.desk .jobNow bdi:first-of-type{display:none}}
+.desk .jobNow .spin{width:14px;height:14px;flex:none;border:2px solid #65bcff;border-top-color:transparent;border-radius:50%;animation:jobspin 1s linear infinite}
+@keyframes jobspin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.desk .jobNow .spin{animation:none}}
+.shell dialog:has(.welcomeDesk,.wizard){width:min(94vw,940px);max-width:94vw}
+.welcomeDesk,.wizard,.wizard fieldset,.dashCard{display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+.wizard fieldset{border:0;padding:0;margin:0}
+.shell dialog :is(.wizard,.welcomeDesk) :is(h3,p,small){margin:0;border:none;padding:0;line-height:1.45}
+.shell dialog :is(.wizard,.welcomeDesk) small{display:block;color:#aebed2}
+.shell dialog :is(.wizard,.welcomeDesk) button{padding:7px 11px;font-size:13px}
+.dashLead,.shopTabs,.researchRow,.wizardSteps,.wizardNav,.occasion,.occasion>div+div{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dashLead>:first-child,.wizardNav>span{margin-inline-end:auto}
+.dashGrid,.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dashCard,.metrics>div{border:1px solid #354052;border-radius:7px;padding:16px;background:#171d26;align-content:start}
+.metrics>div{background:#222d3b}
+.metrics strong{font-size:21px}
+.occasion{border-top:1px solid #34404e;padding-block-start:10px}
+.occasion>div:first-child{flex:1 1 160px}
+.occasion span{font-size:13px;color:#bccbdd}
+.occasion>div+div{flex-direction:column;align-items:stretch;gap:4px}
+.shell dialog .researchRow input{flex:1 1 170px;min-width:0;margin:0}
+.shell dialog .wizard [hidden]{display:none}
+.shell dialog :is(.plugin label,.inlineCheck,.dashLead label){display:flex;align-items:center;gap:7px;cursor:pointer}
+.shell dialog :is(.inlineCheck,.dashLead label) input[type=checkbox]{width:16px;height:16px;padding:0;margin:0}
+.shell dialog .plugin label:first-child{font-weight:700;border-bottom:1px solid var(--edge);padding-bottom:6px}
+.shell dialog .plugin label:not(:first-child){font-size:13px;font-weight:400}
+.shell dialog .plugin label small{color:#90c8ff}
+.wizardSteps strong{flex:auto;color:#9cacc0;border-bottom:2px solid #354052;padding:6px}
+.wizardSteps strong[aria-current]{color:#96cdff;border-color:#54a7f6}
+.wizardGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:8px;max-height:39vh;overflow:auto}
+.shell dialog .wizardGrid button{min-width:0;display:grid;gap:4px;padding:4px}
+.wizardGrid img{width:100%;aspect-ratio:4/3;object-fit:cover}
+.wizardGrid bdi{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shell dialog .wizard [aria-pressed=true],.shell dialog .shopTabs [aria-pressed=true]{border-color:#70bdff;box-shadow:inset 0 0 0 1px #70bdff}
+.kitCover{width:100%;max-height:42vh;object-fit:contain}
+@media(max-width:680px){.dashGrid{grid-template-columns:minmax(0,1fr)}}

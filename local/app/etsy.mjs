@@ -82,3 +82,14 @@ export async function draft(env,shop,product,pack,save,send=fetch){
   throw new ProductError('Etsy request interrupted. Check Shop Manager for a draft before retrying.')
  }finally{active.delete(shop.id)}
 }
+
+export async function shopOverview(env,id,send=fetch){
+ const shop=shops(env).find(s=>s.id===id)
+ if(!shop||!/^\d+$/.test(id))throw new ProductError('Choose a connected Etsy shop.')
+ const {key,secret}=config(env)
+ const r=await send(root+'shops/'+id,{headers:{'x-api-key':key+':'+secret},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)})
+ if(!r.ok)throw new ProductError('Etsy HTTP '+r.status)
+ const data=await r.json()
+ if(String(data.shop_id)!==id)throw new ProductError('Shop data unavailable.')
+ return {listings:data.listing_active_count,sales:data.transaction_sold_count,favorites:data.num_favorers,reviews:data.review_count,rating:data.review_average,vacation:data.is_vacation}
+}

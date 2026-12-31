@@ -11,11 +11,13 @@ import {Inspiration} from './Inspiration'
 import {resolveImage,imageChoices,imageProviders,openSize} from './image-models.mjs'
 import {uniqueNames} from './names'
 import {Children,isValidElement,useEffect,useRef,useState,useMemo} from 'react'
-import {TaskPanel,useTaskQueue,type Progress} from './TaskPanel'
+import {Welcome} from './Welcome'
+import {ProductWizard} from './ProductWizard'
+import {QueueBanner,TaskPanel,useTaskQueue,type Progress} from './TaskPanel'
 import {ProductStudio} from './ProductStudio'
 type Settings=Record<string,string>
 import {ConnectorManager} from './ConnectorManager'
-import {credentialFor,connector,providers,cliWriters,googleModels,configured as isConfigured,writerFor,disabledIds} from './connectors/index.mjs'
+import {credentialFor,connector,providers,cliWriters,googleModels,configured as isConfigured,writerFor,roleEnabled} from './connectors/index.mjs'
 const labels:Settings={en:'English',he:'עברית',Fal:'fal.ai','google/nano-banana-3':'Nano Banana 3 · Google','fal-ai/nano-banana-2':'Nano Banana 2','fal-ai/nano-banana-pro':'Nano Banana Pro','gemini-nano-banana-3':'Nano Banana 3','gpt-image-2.6-sunburst':'GPT-Image-2.6 Sunburst','gpt-image-2.6-flare':'GPT-Image-2.6 Flare',Vertex:'Google Vertex AI',VertexExpress:'Vertex AI Express',Custom:'OpenAI compatible'}
 const defaults={language:'en',vertexAuth:'OAuth token',provider:'Vertex',size:'1024',target:'4',view:'Auto',density:'Comfortable',SFTP_PORT:'22',SFTP_DIR:'.',GOOGLE_CLOUD_LOCATION:'global'}
 const api='/api/batch'
@@ -212,21 +214,21 @@ function ModelRoles({s,change,keysSet,field,version,save}:{version:number,save:(
  const {generator,imageModel,writer,writerModel}=options
  const shared=generator==='Auto'
  const previous=useRef({generator:'Fal',imageModel:'Auto'})
- const resolved=resolveImage(s.provider,generator,shared&&imageChoices(s.provider).includes(s.model)?s.model:imageModel)
+ const resolved=resolveImage(s.provider,generator,shared&&imageModel==='Auto'&&imageChoices(s.provider).includes(s.model)?s.model:imageModel)
  const separate=resolved.provider!==s.provider
  const keyFor=(p:string)=>credentialFor(p,s.vertexAuth)
- const off=disabledIds(s)
- const catalog=useCatalog(resolved.provider,!shared&&keysSet.includes(keyFor(generator)),version,'image')
+ const catalog=useCatalog(resolved.provider,roleEnabled(resolved.provider,'image',s)&&keysSet.includes(keyFor(resolved.provider)),version,'image')
  const choices=imageChoices(resolved.provider).filter((id:string)=>!catalog.list.length||catalog.list.includes(id))
  const textCatalog=useCatalog(writer,writer!=='Use vision provider'&&keysSet.includes(keyFor(writer)),version,'plan')
  const update=(v:Partial<typeof options>)=>change('modelRoles',JSON.stringify({...options,...v}))
  const cli=cliWriters.includes(writer)
  return <div className="modelRoles">
  <h3>{tr('Image generation')}</h3>
- <div className="roleSwitch">{[true,false].map(value=><button key={String(value)} disabled={!value&&imageProviders.every(id=>off.includes(id))} aria-pressed={shared===value} onClick={()=>{if(value===shared)return;if(value)previous.current={generator,imageModel};update(value?{generator:'Auto',imageModel:'Auto'}:off.includes(previous.current.generator)?{generator:imageProviders.find(id=>!off.includes(id))||'',imageModel:'Auto'}:previous.current)}}>{tr(value?'Use vision connection':'Separate generator')}</button>)}</div>
- {shared?<small>{resolved.model?tr('Uses the same credentials. Image endpoint')+' · '+resolved.provider+' / '+resolved.model:tr('This provider has no supported image generator. Choose a separate generator.')}</small>:<>
+ <div className="roleSwitch">{[true,false].map(value=><button key={String(value)} disabled={value?!roleEnabled(s.provider,'image',s):imageProviders.every(id=>!roleEnabled(id,'image',s))} aria-pressed={shared===value} onClick={()=>{if(value===shared)return;if(value)previous.current={generator,imageModel};update(value?{generator:'Auto',imageModel:'Auto'}:!roleEnabled(previous.current.generator,'image',s)?{generator:imageProviders.find(id=>roleEnabled(id,'image',s))||'',imageModel:'Auto'}:previous.current)}}>{tr(value?'Use vision connection':'Separate generator')}</button>)}</div>
+ {shared?<><small>{resolved.model&&roleEnabled(s.provider,'image',s)?tr('Uses the same credentials. Image endpoint')+' · '+resolved.provider+' / '+resolved.model:tr('This provider has no supported image generator. Choose a separate generator.')}</small>
+ {roleEnabled(s.provider,'image',s)&&<div>{tr('Generation model')}<Choice label="Generation model" value={imageModel==='Auto'?resolved.model:imageModel} options={['Auto',...choices]} change={imageModel=>update({imageModel})}/></div>}</>:<>
  <div className="roleFields">
- <div>{tr('Image provider')}<Choice label="Image provider" value={generator} options={imageProviders.filter(id=>!off.includes(id))} change={generator=>update({generator,imageModel:'Auto'})}/></div>
+ <div>{tr('Image provider')}<Choice label="Image provider" value={generator} options={imageProviders.filter(id=>roleEnabled(id,'image',s))} change={generator=>update({generator,imageModel:'Auto'})}/></div>
  <div>{tr('Generation model')}<Choice label="Generation model" value={imageModel==='Auto'?resolved.model:imageModel} options={choices} change={imageModel=>update({imageModel})}/></div>
  </div>
  {separate&&(generator==='Vertex'?<small>{tr('Vertex uses the saved project and authentication.')}</small>:field(keyFor(generator),generator==='Fal'?'fal.ai API key':generator+' API key',true))}
@@ -235,7 +237,7 @@ function ModelRoles({s,change,keysSet,field,version,save}:{version:number,save:(
  </>}
  <details><summary>{tr('Advanced · Prompt writer')} · {tr(writer)}</summary>
  <p>{tr('This step plans prompts only. It does not generate or analyze images.')}</p>
- <Choice label="Prompt provider" value={writer} options={['Use vision provider',...providers,...cliWriters].filter(id=>!off.includes(id))} change={writer=>update({writer,writerModel:''})}/>
+ <Choice label="Prompt provider" value={writer} options={['Use vision provider',...providers,...cliWriters].filter(id=>roleEnabled(id==='Use vision provider'?s.provider:id,'plan',s))} change={writer=>update({writer,writerModel:''})}/>
  {cli?<small>{tr('Uses the signed-in CLI and its default model for prompt planning only. Preview sends your brief to that tool. Usage limits apply.')}</small>:<>
  {writer!=='Use vision provider'&&writer!==s.provider&&writer!==generator&&writer!=='Vertex'&&field(keyFor(writer),writer+' API key',true)}
   {writer==='Custom'&&s.provider!=='Custom'&&field('CUSTOM_BASE_URL','HTTPS base URL')}
@@ -251,7 +253,6 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  const [s,set]=useState(settings),[tab,show]=useState(initial),[err,warn]=useState(''),[busy,wait]=useState(false)
  const [dirty,mark]=useState(false)
  const roles=modelOptions(s)
- const off=disabledIds(s)
  const change=(k:string,v:string)=>{
   mark(true)
   set(old=>{
@@ -259,7 +260,10 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
    let history:Settings={}
    try{history=JSON.parse(old.visionModels||'{}')||{}}catch{}
    const visionModels=JSON.stringify({...history,[old.provider]:old.model||''})
-   return {...old,provider:v,model:history[v]||'',visionModels}
+   const current=modelOptions(old)
+   if(current.generator==='Auto')current.imageModel='Auto'
+   if(current.writer==='Use vision provider')current.writerModel=''
+   return {...old,provider:v,model:history[v]||'',visionModels,modelRoles:JSON.stringify(current)}
   })
  }
  const field=(k:string,name:string,secret=false)=><label>{tr(name)}<input type={secret?'password':'text'} autoComplete={secret?'new-password':'off'} value={s[k]||''} placeholder={keysSet.includes(k)?tr('Configured · leave blank to keep'):''} onChange={e=>change(k,e.target.value)}/></label>
@@ -301,6 +305,7 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  return <Modal title={tr("Settings")} close={()=>{if(!busy)close()}}>
  <nav>{settingsSections.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>show(t)}>{tr(t)}</button>)}</nav>
  <fieldset disabled={busy} className="fields" data-section={tab}>{tab==='Etsy'?<>{field('ETSY_KEY','Etsy keystring',true)}{field('ETSY_SECRET','Shared secret',true)}{field('ETSY_CALLBACK','Registered HTTPS redirect URL')}<small>{tr("Save first. Select designs → Etsy products → Etsy shops to authorize each account.")}</small></>:tab==='Workspace'?<>
+ <label className="inlineCheck fullRow"><input type="checkbox" checked={s.showWelcome!=='off'} onChange={e=>change('showWelcome',e.target.checked?'on':'off')}/>{tr('Show at startup')}</label>
  {choice('language','Language',['en','he'])}
  {choice('view','Default view',['Auto','Table','Gallery','Cards'])}
  {choice('density','Table spacing',['Comfortable','Compact'])}
@@ -313,7 +318,7 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  </div>:tab==='AI models'?<>
  <ConnectorManager settings={s} keysSet={keysSet} change={change} call={request} active={[s.provider,roles.generator,roles.writer,...(studioOptions(s).autoScale?['Vertex']:[])]} writer={roles.writer} model={roles.writerModel} choose={writer=>change('modelRoles',JSON.stringify({...roles,writer,writerModel:''}))}/>
  <h3>{tr('Vision & metadata')}</h3>
- {choice('provider','Provider',providers.filter(id=>!off.includes(id)))}
+ {choice('provider','Provider',providers.filter(id=>roleEnabled(id,'vision',s)))}
  {s.provider==='Vertex'&&choice('vertexAuth','Authentication',['Google account','OAuth token','Service account JSON'])}
  {s.provider==='Vertex'&&<>{field('GOOGLE_CLOUD_PROJECT','Project ID')}{field('GOOGLE_CLOUD_LOCATION','Location')}</>}
  {s.provider==='Custom'&&field('CUSTOM_BASE_URL','HTTPS base URL')}
@@ -446,6 +451,8 @@ function TagEditor({row,rows,draft,change,save,close,regenerate,busy}:{
 }
 
 const tools={
+ home:'M3 10L12 3l9 7v11H3z M9 21v-8h6v8',
+ wizard:'M3 18L16 5l3 3L6 21zM12 9l3 3M6 2v6M3 5h6M19 13v6M16 16h6',
  creations:'M2 5h16v13H2zM6 22h16V9M2 15l5-5 4 4 2-2 5 5M13 8h.2',
  gallery:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  cards:'M3 3h18v7H3zM3 14h18v7H3zM9 3v7M9 14v7',
@@ -640,6 +647,9 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const view=layout||(settings.view==='Auto'?(mobile?'Cards':'Table'):settings.view)
  const picker=useRef<HTMLInputElement>(null)
  async function refresh(){const response=await fetch(api,{cache:'no-store'});if(response.status===401)location.reload();if(!response.ok)throw Error('Local server unavailable');const data:Row[]=await response.json();setRows(data);return data}
+ const [welcome,home]=useState(settings.showWelcome!=='off')
+ const [wizard,guide]=useState(false)
+ function launchWizard(){home(false);guide(true)}
  const [opening,setOpening]=useState(true)
  useEffect(()=>{refresh().catch(e=>note(e.message)).finally(()=>setOpening(false))},[])
  const incomplete=(r:Row)=>!r.title||!r.keywords||!r.category
@@ -744,7 +754,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const [prompts,setPrompts]=useState<PlanItem[]>([]),[planning,waitPlan]=useState(false),[problem,explain]=useState('')
  const [remember,setRemember]=useState(false)
  const roles=modelOptions(settings)
- const {provider:generator,model:imageModel}=resolveImage(provider,roles.generator,roles.generator==='Auto'&&imageChoices(provider).includes(model)?model:roles.imageModel)
+ const {provider:generator,model:imageModel}=resolveImage(provider,roles.generator,roles.generator==='Auto'&&roles.imageModel==='Auto'&&imageChoices(provider).includes(model)?model:roles.imageModel)
  const {ratio,resolution,autoMeta,autoScale,autoZip}=options
  const ideas=Number(options.ideas),variants=Number(options.variants),total=ideas*variants
  const {writer,writerModel}=writerFor(provider,model,roles)
@@ -752,10 +762,10 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const needsPlan=!prompts.length&&(total>1||!brief.trim())
  const region=settings.GOOGLE_CLOUD_LOCATION&&settings.GOOGLE_CLOUD_LOCATION!=='global'?settings.GOOGLE_CLOUD_LOCATION:'us-central1'
  const configured=(p:string)=>isConfigured(p,settings,keysSet)
- const vertexReady=configured('Vertex')
- const canPlan=cliWriters.includes(writer)?!disabledIds(settings).includes(writer):!!writerModel&&configured(writer)
+ const vertexReady=roleEnabled('Vertex','image',settings)&&configured('Vertex')
+ const canPlan=roleEnabled(writer,'plan',settings)&&(cliWriters.includes(writer)||!!writerModel&&configured(writer))
  const validCount=Number.isInteger(total)&&total>=1&&total<=100
- const canCreate=!!imageModel&&configured(generator)&&(!autoMeta||!!model.trim()&&configured(provider))&&(!autoScale||vertexReady)&&(!needsPlan||canPlan)
+ const canCreate=roleEnabled(generator,'image',settings)&&!!imageModel&&configured(generator)&&(!autoMeta||roleEnabled(provider,'vision',settings)&&!!model.trim()&&configured(provider))&&(!autoScale||vertexReady)&&(!needsPlan||canPlan)
  async function planBatch(task?:Progress):Promise<PlanItem[]>{
   const all:PlanItem[]=[]
   const group=Math.floor(20/variants)
@@ -787,8 +797,8 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
    catch(e){note((e as Error).message);return}
    finally{setBusy(false)}
   }
-  queue.add('Create · '+generator+' / '+imageModel,total,[],async task=>{
-  setProducing(true);setMade(0)
+  queue.add('Create · '+generator+' / '+imageModel+' · '+ratio+' · '+resolution,total,[],async task=>{
+  setBatchSize(total);setProducing(true);setMade(0)
   const created:string[]=[]
   try{
    const direct=[brief,options.style,options.audience,options.avoid&&'Exclude '+options.avoid].filter(Boolean).join('. ')
@@ -892,6 +902,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  }
  const picture=(r:Row)=><button className="picture" data-tip={tr("Open in a zoomable tab")} aria-label={'Preview '+r.name} onClick={e=>{e.stopPropagation();openFile(r)}}><img loading="lazy" alt="" src={preview(r.id)}/></button>
  const [lastIds,last]=useState<string[]>([])
+ const [batchSize,setBatchSize]=useState(0)
  const [made,setMade]=useState(0)
  const [producing,setProducing]=useState(false)
  const [rename,propose]=useState<{row:Row,text:string}[]>([])
@@ -977,7 +988,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <Preferences side={side} value={options} update={v=>{configureStudio(v);if((['ideas','variants','ratio','style','avoid','audience'] as const).some(k=>v[k]!==options[k]))setPrompts([])}}/>
  {side==='left'&&<><strong>{ideas} × {variants} · {total} {tr(total===1?'image':'images')}</strong></>}
  </fieldset>
- return <main className="shell" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy&&!editing&&!detail&&!creating)run([...e.dataTransfer.files])}}>
+ return <main className="shell" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy&&!editing&&!detail&&!creating&&!welcome&&!wizard)run([...e.dataTransfer.files])}}>
  {opening&&<div dangerouslySetInnerHTML={{__html:splash}}/>}
  <Hints/>
  <div className="desk" style={{'--l':showLeft?'min('+leftWidth+'px,22vw)':'0px','--r':showRight?'min('+rightWidth+'px,30vw)':'0px'} as React.CSSProperties}>
@@ -990,6 +1001,8 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  {icon(settings.language==='he'?'left':'right','Toggle properties',()=>setPropsPane(!propsPane),showRight)}
  </div>
  <div className="rail">
+ {icon('home','Home',()=>home(true),welcome,busy||planning)}
+ {icon('wizard','Product wizard',launchWizard,wizard,busy)}
  {icon('library','Explorer',()=>setFilesPane(!filesPane),showLeft)}
  {icon('search','Find assets',showSearch)}
  {icon('create','Create images',launchStudio,creating,busy)}
@@ -1009,10 +1022,11 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <details open className="tree"><summary>{tr("Files ·")} {visible.length}</summary>
  {visible.map(r=><button key={r.id} title={labelOf(r)} aria-pressed={current?.id===r.id} onClick={()=>openFile(r)}><Glyph k="image"/><span>{labelOf(r)}</span></button>)}
  {!visible.length&&<button disabled={busy} onClick={()=>picker.current?.click()}><Glyph k="import"/> {tr("Import files")}</button>}</details>
- <div className="source"><small>{tr("VISION MODEL")}</small><button onClick={()=>edit('AI models')} disabled={busy}>{model||tr('Connect a model')}</button></div></>}
+ <div className="source"><small>{tr("VISION MODEL")}</small><button onClick={()=>edit('AI models')} disabled={busy||!!queue.count}>{model||tr('Connect a model')}</button></div></>}
  <div className="sash" onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={e=>resizePanel('left',e)}/>
  </aside>}
  <div className="work">
+ <QueueBanner queue={queue} open={showQueue}/>
  <div className="tabs"><button aria-pressed={!creating&&!browsing&&!active} onClick={()=>setTab('')}><Glyph k="table"/>{tr("Image library")}</button>
  {studio&&<div aria-pressed={creating}><button onClick={launchStudio}><Glyph k="create"/>{tr("Creation")}</button>{icon("close","Close Creation",()=>{openStudio(false);if(creating)setTab("")},undefined,planning)}</div>}
  {hasCreations&&<div aria-pressed={browsing}><button onClick={browseCreations} data-tip={tr('Browse creations by date')}><Glyph k="creations"/>{tr('Creations')} ({generated.length})</button>{icon('close','Close creations',()=>{setHasCreations(false);if(browsing)setTab(studio?'creation':'')})}</div>}
@@ -1024,7 +1038,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  {browsing?null:creating?<div className="composer">
  <div className="composeInner">
  <div className="creationHead"><h2>{tr("Create images")}</h2><button className="blue" onClick={browseCreations} data-tip={tr('Browse creations by date')}><Glyph k="creations"/>{tr('Creations')} ({generated.length})</button></div>
- {producing&&<button role="status" onClick={showQueue}>{tr('Processing batch')} · <bdi dir="ltr">{made} / {total}</bdi> · {tr('Queue')}</button>}
+ {producing&&<button role="status" onClick={showQueue}>{tr('Processing batch')} · <bdi dir="ltr">{made} / {batchSize}</bdi> · {tr('Queue')}</button>}
  <fieldset className="studio" disabled={planning}>
  <label>{tr("Brief or topic · optional")}<textarea dir="auto" rows={4} maxLength={3000} placeholder={tr("Leave blank for suggested stock topics, or describe a creative direction…")} value={brief} onChange={e=>{setBrief(e.target.value);setPrompts([])}}/></label>
  <Inspiration call={request} stock={keysSet.includes('ADOBE_STOCK_KEY')} writer={writer} writerModel={cliWriters.includes(writer)?'':writerModel} apply={text=>{setBrief(old=>[old,text].filter(Boolean).join('\n').slice(0,3000));setPrompts([]);explain('')}}/>
@@ -1090,7 +1104,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <button aria-pressed={panel==='jobs'} onClick={()=>selectPanel('jobs')}>{tr("Queue ·")} {queue.count}</button>
  <button aria-pressed={panel==='log'} onClick={()=>selectPanel('log')}>{tr("Output")}</button>
  {icon('close','Close output',()=>setOutput(false))}</div>
- {panel==='jobs'?<TaskPanel queue={queue}/>:history.length?history.slice().reverse().map((m,i)=><div key={i}>{m}</div>):'No activity yet.'}</div>}
+ {panel==='jobs'?<TaskPanel queue={queue}/>:<div dir="ltr" className="logLines">{history.length?history.slice().reverse().map((m,i)=><div key={i}>{m}</div>):'No activity yet.'}</div>}</div>}
  </div>
  {showRight&&<aside className="props">
  <div className="sash" onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={e=>resizePanel('right',e)}/>
@@ -1126,6 +1140,15 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <input disabled={busy} maxLength={512} aria-label={'New filename '+(i+1)} value={text} onChange={e=>propose(rename.map((v,j)=>j===i?{row,text:e.target.value}:v))}/>
  <strong>{proposed[i]||'Use English letters or numbers'}</strong></label></div>)}</div>
  <footer><button disabled={busy} onClick={()=>propose([])}>{tr("Cancel")}</button><button disabled={busy||proposed.some(n=>!n)} className="primary" onClick={saveNames}>{tr("Apply names")}</button></footer>
+ </Modal>}
+ {welcome&&!opening&&<Modal title={tr('Welcome to OSTools')} close={()=>home(false)}>
+ <Welcome locked={!!queue.count} call={request} settings={settings} persist={persist} total={rows.length} ready={ready.length} writer={writer} model={canPlan?writerModel:''}
+ close={()=>home(false)} wizard={launchWizard}
+ models={()=>{home(false);edit('AI models')}} etsy={()=>{home(false);edit('Etsy')}}
+ create={text=>{home(false);launchStudio();if(text){setBrief(old=>[old,text].filter(Boolean).join('\n').slice(0,3000));setPrompts([])}}}/>
+ </Modal>}
+ {wizard&&<Modal title={tr('Product wizard')} close={()=>{if(!packing)guide(false)}}>
+ <ProductWizard rows={rows} initial={selected} request={request} refresh={refresh} lock={lockPack} close={()=>guide(false)}/>
  </Modal>}
  {products&&<Modal title={tr("Etsy products")} close={()=>{if(!packing)openProducts(false)}}><ProductStudio Choice={Choice} lock={lockPack} rows={chosen} request={request}/><footer><button disabled={packing} onClick={()=>openProducts(false)}>{tr("Done")}</button></footer></Modal>}
  {editing&&<SettingsPanel initial={editing} check={check} reportCheck={reportCheck} settings={settings} keysSet={keysSet} persist={async v=>{await persist(v);if(studio&&v.studioDefaults!==settings.studioDefaults){configureStudio(studioOptions(v));setPrompts([])}if(v.view!==settings.view)switchTo('');note('Settings saved')}} close={()=>edit('')}/>}

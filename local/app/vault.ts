@@ -2,7 +2,7 @@ import {credentialNames} from './connectors/index.mjs'
 import {randomBytes,scryptSync,createCipheriv,createDecipheriv} from 'node:crypto'
 import type {DatabaseSync} from 'node:sqlite'
 const credentials=[...credentialNames,'ETSY_KEY','ETSY_SECRET','ADOBE_STOCK_KEY','SFTP_PASSWORD']
-const publicKeys=['disabledConnectors','visionModels','language','libraryNavigation','ETSY_CALLBACK','modelRoles','studioDefaults','vertexAuth','provider','model','size','target','view','density','GOOGLE_CLOUD_PROJECT','GOOGLE_CLOUD_LOCATION','CUSTOM_BASE_URL','SFTP_HOST','SFTP_PORT','SFTP_USER','SFTP_DIR','SFTP_FINGERPRINT']
+const publicKeys=['showWelcome','pluginRoles','disabledConnectors','visionModels','language','libraryNavigation','ETSY_CALLBACK','modelRoles','studioDefaults','vertexAuth','provider','model','size','target','view','density','GOOGLE_CLOUD_PROJECT','GOOGLE_CLOUD_LOCATION','CUSTOM_BASE_URL','SFTP_HOST','SFTP_PORT','SFTP_USER','SFTP_DIR','SFTP_FINGERPRINT']
 type Values=Record<string,string>
 let session:{token:string,key:Buffer,expires:number}|undefined
 let failures=0,unlockAt=0

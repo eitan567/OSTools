@@ -1,5 +1,5 @@
 import {ProductError,prepareProduct,sellerKit} from '../../products.mjs'
-import {shops,connect,finish,draft} from '../../etsy.mjs'
+import {shops,connect,finish,draft,shopOverview} from '../../etsy.mjs'
 import {storeConnections} from '../../vault'
 import {research,examples} from '../../research.mjs'
 import {signIn} from '../../google-login.mjs'
@@ -208,7 +208,7 @@ export async function POST(req:Request){
     const {action,role,product,shopId,callback,query,topic,plan,prompt,ratio,resolution,id,ids,changes,field,value,previous,title,category,keywords,issue,target=4,provider,model,size=1024,destination:confirmed}=await req.json()
     if(!Number.isInteger(target)||target<4||target>100)return fail('Invalid target')
     if(action==='cliLogin'||action==='cliCheck'||action==='cliProbe'){
-      if(!process.env.OST_DESKTOP||!cliWriters.includes(provider)||disabledIds(env).includes(provider))return fail('Unavailable CLI')
+      if(!process.env.OST_DESKTOP||!cliWriters.includes(provider)||!roleEnabled(provider,'plan',env))return fail('Unavailable CLI')
       const {cliLogin,cliStatus,cliRun}=await import('../../cli.mjs')
       try{
         if(action==='cliLogin'){await cliLogin(provider);return Response.json({status:'started'})}
@@ -222,6 +222,7 @@ export async function POST(req:Request){
       return Response.json(process.env.OST_DESKTOP?availableWriters():[])
     }
     if(action==='catalog'&&typeof provider==='string')return Response.json(await modelCatalog(provider,env,fetch,role))
+    if(action==='shopOverview')return Response.json(await shopOverview(env,shopId))
     if(action==='shops')return Response.json(shops(env).map(({id,name,currency}:{id:string,name:string,currency:string})=>({id,name,currency})))
     if(action==='connectEtsy')return Response.json({url:connect(env)})
     const saveShop=(shop:any)=>{
@@ -254,7 +255,8 @@ export async function POST(req:Request){
       return Response.json(await draft(env,shop,product,pack,saveShop))
     }
     if((action==='research'||action==='googleLogin')&&disabledIds(env).includes(action==='googleLogin'?'Vertex':provider))return fail('Connector disabled in AI models.')
-    if(action==='research')return Response.json(await research(provider,model,topic,env))
+    if(action==='research'&&!roleEnabled(provider,'plan',env))return fail('Research requires prompt permission.')
+    if(action==='research')return Response.json(await research(provider,model,topic,env,fetch,confirmed==='market'))
     if(action==='examples')return Response.json(await examples(query,env))
     if(action==='plan'){
       if(!plan||typeof plan!=='object')return fail('Missing preferences')
@@ -362,5 +364,5 @@ export async function POST(req:Request){
     return Response.json({ok:true})
   }catch(e){if(e instanceof CloudError||e instanceof ProductError)return fail(e.message,422);console.error(e instanceof Error?e.name:'Batch error');return fail('Processing failed. Check file integrity and size limits.')}
 }
-import {disabledIds,cliWriters} from '../../connectors/index.mjs'
+import {roleEnabled,disabledIds,cliWriters} from '../../connectors/index.mjs'
 import {generate,CloudError,modelCatalog} from '../../cloud.mjs'
