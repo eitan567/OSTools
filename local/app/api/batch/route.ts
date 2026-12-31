@@ -209,11 +209,16 @@ export async function POST(req:Request){
     if(!Number.isInteger(target)||target<4||target>100)return fail('Invalid target')
     if(action==='cliLogin'||action==='cliCheck'||action==='cliProbe'){
       if(!process.env.OST_DESKTOP||!cliWriters.includes(provider)||!roleEnabled(provider,'plan',env))return fail('Unavailable CLI')
-      const {cliLogin,cliStatus,cliRun}=await import('../../cli.mjs')
+      const {cliLogin,cliStatus,cliRun,agyAccount}=await import('../../cli.mjs')
       try{
         if(action==='cliLogin'){await cliLogin(provider);return Response.json({status:'started'})}
-        if(action==='cliCheck')return Response.json({status:await cliStatus(provider)})
-        const answer=await cliRun(provider,'Return exactly this JSON and nothing else: {"result":"OST_OK"}. Do not use any tools.',model||'')
+        if(action==='cliCheck'){
+          const status=await cliStatus(provider)
+          if(provider==='Antigravity CLI'&&status==='signedIn')return Response.json({status,...await agyAccount()})
+          if(provider==='Gemini CLI'&&status==='installed')return Response.json({status:env.GEMINI_API_KEY?'keySaved':'needsKey'})
+          return Response.json({status})
+        }
+        const answer=await cliRun(provider,'Return exactly this JSON and nothing else: {"result":"OST_OK"}. Do not use any tools.',model||'',env)
         return Response.json({status:/"result"\s*:\s*"OST_OK"/.test(answer)?'verified':'unexpected'})
       }catch{return fail('CLI request failed. Check installation, login and model.',400)}
     }

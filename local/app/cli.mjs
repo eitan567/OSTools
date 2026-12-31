@@ -1,4 +1,4 @@
-import {spawn,spawnSync} from 'node:child_process'
+import {execFile,spawn,spawnSync} from 'node:child_process'
 import {mkdtemp,rm} from 'node:fs/promises'
 import {existsSync} from 'node:fs'
 import {join,delimiter,isAbsolute} from 'node:path'
@@ -8,6 +8,7 @@ import {cliWriters} from './connectors/index.mjs'
 const commands={
  'Codex CLI':{name:'codex',scripts:['@openai/codex/bin/codex.js'],status:['login','status'],login:['login'],run:['exec','--ephemeral','--ignore-user-config','--skip-git-repo-check','--sandbox','read-only','--no-subagents']},
  'Claude Code':{name:'claude',scripts:['@anthropic-ai/claude-code-win32-x64/claude.exe','@anthropic-ai/claude-code/bin/claude.exe','@anthropic-ai/claude-code/cli.js'],login:['auth','login'],status:['auth','status'],run:['-p','--tools','','--strict-mcp-config','--mcp-config','{"mcpServers":{}}','--no-session-persistence','--output-format','text']},
+ 'Antigravity CLI':{name:'agy',scripts:[],status:['login','--status'],login:['login'],run:['--input-format','stream-json','--output-format','stream-json','--disable-slash-commands','--mode','plan','--sandbox','--print-timeout','120s']},
  'Gemini CLI':{name:'gemini',scripts:['@google/gemini-cli/bundle/gemini.js','@google/gemini-cli/dist/index.js'],login:[],run:['-p','Return only the requested JSON from stdin. Never use tools.','--approval-mode','plan','--output-format','text']},
  'GitHub Copilot':{name:'copilot',scripts:['@github/copilot-win32-x64/copilot.exe','@github/copilot/npm-loader.js'],login:['login'],run:['--disable-builtin-mcps','--no-ask-user','--silent','--no-custom-instructions','--available-tools','-p','Return only the requested JSON from stdin without tools.']}
 }
@@ -18,6 +19,7 @@ function resolveCommand(id){
  if(!cliWriters.includes(id))throw Error('Unsupported CLI')
  const {name,scripts}=commands[id]
  const dirs=[join(homedir(),'.local','bin'),...(process.env.PATH||'').split(delimiter).filter(d=>isAbsolute(d)&&!/copilot-shim/i.test(d))]
+ if(process.env.LOCALAPPDATA&&name==='agy')dirs.push(join(process.env.LOCALAPPDATA,'agy','bin'))
  if(process.env.APPDATA)dirs.push(join(process.env.APPDATA,'npm'))
  if(process.env.LOCALAPPDATA)dirs.unshift(join(process.env.LOCALAPPDATA,'OSTools-Desktop','cli'))
  for(const dir of dirs){
@@ -57,6 +59,7 @@ export async function cliStatus(id){
  }).catch(()=> 'unavailable')
 }
 export async function cliLogin(id){
+ if(id==='Gemini CLI')throw Error('Use Gemini API key in AI models')
  const [bin,pre]=resolveCommand(id)
  const cwd=await mkdtemp(join(tmpdir(),'ost-login-'))
  return new Promise((resolve,reject)=>{
@@ -73,8 +76,14 @@ export async function cliLogin(id){
   child.once('spawn',()=>{child.unref();resolve(true)})
  })
 }
-export async function cliRun(provider,prompt,model=''){
+export async function cliRun(provider,prompt,model='',settings={}){
  const [bin,pre]=resolveCommand(provider)
+ const agy=provider==='Antigravity CLI'
+ const env=environment()
+ if(provider==='Gemini CLI'){
+  if(!settings.GEMINI_API_KEY)throw Error('Save the Gemini API key in AI models.')
+  env.GEMINI_API_KEY=settings.GEMINI_API_KEY
+ }
  const cwd=await mkdtemp(join(tmpdir(),'ost-plan-'))
  try{
   const args=[...pre,...commands[provider].run]
@@ -84,12 +93,43 @@ export async function cliRun(provider,prompt,model=''){
   }
   if(provider==='Codex CLI')args.push('-')
   return await new Promise((resolve,reject)=>{
-   const child=spawn(bin,args,{cwd,env:environment(),windowsHide:true,shell:false,timeout:180000,stdio:['pipe','pipe','ignore']})
+   const child=spawn(bin,args,{cwd,env,windowsHide:true,shell:false,timeout:180000,stdio:['pipe','pipe','ignore']})
    let result=''
    child.stdout.setEncoding('utf8').on('data',s=>{result+=s;if(result.length>300000)child.kill()})
    child.once('error',()=>reject(Error('Cannot start '+provider)))
-   child.once('close',code=>code===0&&result.length<=300000?resolve(result):reject(Error('Check '+provider+' sign-in, permissions and quota.')))
-   child.stdin.on('error',()=>{});child.stdin.end(prompt)
+   child.once('close',code=>{
+    if(code===0&&result.length<=300000){
+     if(!agy)return resolve(result)
+     try{return resolve(agyText(result))}catch{}
+    }
+    reject(Error('Check '+provider+' sign-in, permissions and quota.'))
+   })
+   child.stdin.on('error',()=>{});child.stdin.end(agy?JSON.stringify({event:'user',message:{content:'Text only. Do not call tools or read files. '+prompt}})+'\n':prompt)
   })
  }finally{await rm(cwd,{recursive:true,force:true,maxRetries:2}).catch(()=>{})}
+}
+
+export function agyText(output){
+ for(const line of output.trim().split('\n')){
+  const {event,result}=JSON.parse(line)
+  if(event==='result'&&result?.status==='SUCCESS'&&typeof result.response==='string')return result.response
+ }
+ throw Error('No Antigravity result')
+}
+export async function agyAccount(){
+ const [bin]=resolveCommand('Antigravity CLI')
+ const run=args=>new Promise((resolve,reject)=>execFile(bin,args,{cwd:tmpdir(),env:environment(),windowsHide:true,timeout:30000,maxBuffer:262144,encoding:'utf8'},(err,out)=>err?reject(err):resolve(out)))
+ const [models,usage]=await Promise.allSettled([run(['models']),run(['usage','--json'])])
+ return agyDetails(models.value||'',usage.value||'')
+}
+export function agyDetails(output,usage){
+ const models=output.split(/\r?\n/).map(l=>l.split('\t')).filter(([id,label])=>label&&/^[a-zA-Z0-9][\w.:/-]{0,179}$/.test(id)).map(([id])=>id)
+ const quotas=[]
+ try{
+  for(const line of JSON.parse(usage).response.split(/\r?\n/)){
+   const [group,period,amount,reset]=line.split('\t')
+   if(/^[\w ()-]{1,60}$/.test(group)&&/^[\w -]{1,60}$/.test(period)&&/^\d+(?:\.\d+)?%$/.test(amount)&&Number.isFinite(Date.parse(reset)))quotas.push({group,period,amount,reset})
+  }
+ }catch{}
+ return {models,quotas}
 }

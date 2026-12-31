@@ -599,3 +599,8 @@ html[dir=rtl] .desk .foot .aboutBadge{direction:ltr;border-left:0;border-right:1
 .shell dialog .wizard [aria-pressed=true],.shell dialog .shopTabs [aria-pressed=true]{border-color:#70bdff;box-shadow:inset 0 0 0 1px #70bdff}
 .kitCover{width:100%;max-height:42vh;object-fit:contain}
 @media(max-width:680px){.dashGrid{grid-template-columns:minmax(0,1fr)}}
+
+.shell dialog .connectorGrid .connector .choice{display:block;width:100%}
+.shell dialog .connectorGrid .connector .choice .options{display:flex;position:static;flex-direction:column;align-items:stretch;flex-wrap:nowrap;max-height:170px;overflow:auto;gap:0;width:100%;transform:none}
+.shell dialog .connectorGrid .connector .options button{flex:none;text-align:left;direction:ltr}
+.shell dialog .connectorGrid .connector input[type=password]{width:100%;height:auto;padding:8px}

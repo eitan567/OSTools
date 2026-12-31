@@ -1,4 +1,11 @@
 const he:Record<string,string>={
+ "Available models":"מודלים זמינים",
+ "Gemini API key required":"נדרש מפתח Gemini API",
+ "Gemini API key saved":"מפתח Gemini API שמור",
+ "API key only. Personal Google sign-in moved to Antigravity CLI. API billing may apply.":"שימוש במפתח API בלבד. כניסה בחשבון Google אישי זמינה דרך Antigravity CLI. ייתכן חיוב על שימוש ב־API.",
+ "Weekly Limit Remaining":"יתרת המכסה השבועית",
+ "Resets":"איפוס",
+ "Quota unavailable":"אין נתוני מכסה",
  "Tomorrow":"מחר",
  "Welcome to OSTools": "ברוכים הבאים ל־OSTools",
  "Home": "בית",

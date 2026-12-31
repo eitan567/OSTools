@@ -31,7 +31,7 @@ export async function generate(provider,model,bytes,env=process.env,send=fetch,f
   const {cliRun}=await import('./cli.mjs')
   const prompt=planPrompt(bytes)
   let text
-  try{text=await cliRun(provider,prompt,model)}catch(e){throw new CloudError(e.message)}
+  try{text=await cliRun(provider,prompt,model,env)}catch(e){throw new CloudError(e.message)}
   try{return parsePlan(JSON.parse(text.slice(text.indexOf('{'),text.lastIndexOf('}')+1)),bytes)}
   catch{throw new CloudError(provider+' returned an invalid prompt plan.')}
  }

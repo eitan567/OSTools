@@ -238,7 +238,7 @@ function ModelRoles({s,change,keysSet,field,version,save}:{version:number,save:(
  <details><summary>{tr('Advanced · Prompt writer')} · {tr(writer)}</summary>
  <p>{tr('This step plans prompts only. It does not generate or analyze images.')}</p>
  <Choice label="Prompt provider" value={writer} options={['Use vision provider',...providers,...cliWriters].filter(id=>roleEnabled(id==='Use vision provider'?s.provider:id,'plan',s))} change={writer=>update({writer,writerModel:''})}/>
- {cli?<small>{tr('Uses the signed-in CLI and its default model for prompt planning only. Preview sends your brief to that tool. Usage limits apply.')}</small>:<>
+ {cli?<small>{writer==='Gemini CLI'?tr('API key only. Personal Google sign-in moved to Antigravity CLI. API billing may apply.'):tr('Uses the signed-in CLI and its default model for prompt planning only. Preview sends your brief to that tool. Usage limits apply.')}</small>:<>
  {writer!=='Use vision provider'&&writer!==s.provider&&writer!==generator&&writer!=='Vertex'&&field(keyFor(writer),writer+' API key',true)}
   {writer==='Custom'&&s.provider!=='Custom'&&field('CUSTOM_BASE_URL','HTTPS base URL')}
  {textCatalog.list.length>0&&<Choice label="Text model ID" options={textCatalog.list} value={writerModel||'Choose model'} change={writerModel=>update({writerModel})}/>}
@@ -316,7 +316,10 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  <details className="stockPreview"><summary>{tr('Preview examples')}</summary>
  {field('ADOBE_STOCK_KEY','Adobe Stock API key · optional previews',true)}</details>
  </div>:tab==='AI models'?<>
- <ConnectorManager settings={s} keysSet={keysSet} change={change} call={request} active={[s.provider,roles.generator,roles.writer,...(studioOptions(s).autoScale?['Vertex']:[])]} writer={roles.writer} model={roles.writerModel} choose={writer=>change('modelRoles',JSON.stringify({...roles,writer,writerModel:''}))}/>
+ <ConnectorManager settings={s}
+ keyField={s.provider!=='Gemini'&&roles.generator!=='Gemini'?field('GEMINI_API_KEY','Gemini API key',true):null}
+ picker={items=><Choice label="Text model ID" options={['CLI default',...items]} value={roles.writerModel||'CLI default'} change={id=>change('modelRoles',JSON.stringify({...roles,writerModel:id==='CLI default'?'':id}))}/>}
+ keysSet={keysSet} change={change} call={request} active={[s.provider,roles.generator,roles.writer,...(studioOptions(s).autoScale?['Vertex']:[])]} writer={roles.writer} model={roles.writerModel} choose={writer=>change('modelRoles',JSON.stringify({...roles,writer,writerModel:''}))}/>
  <h3>{tr('Vision & metadata')}</h3>
  {choice('provider','Provider',providers.filter(id=>roleEnabled(id,'vision',s)))}
  {s.provider==='Vertex'&&choice('vertexAuth','Authentication',['Google account','OAuth token','Service account JSON'])}
@@ -763,7 +766,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const region=settings.GOOGLE_CLOUD_LOCATION&&settings.GOOGLE_CLOUD_LOCATION!=='global'?settings.GOOGLE_CLOUD_LOCATION:'us-central1'
  const configured=(p:string)=>isConfigured(p,settings,keysSet)
  const vertexReady=roleEnabled('Vertex','image',settings)&&configured('Vertex')
- const canPlan=roleEnabled(writer,'plan',settings)&&(cliWriters.includes(writer)||!!writerModel&&configured(writer))
+ const canPlan=(writer!=='Gemini CLI'||keysSet.includes('GEMINI_API_KEY'))&&roleEnabled(writer,'plan',settings)&&(cliWriters.includes(writer)||!!writerModel&&configured(writer))
  const validCount=Number.isInteger(total)&&total>=1&&total<=100
  const canCreate=roleEnabled(generator,'image',settings)&&!!imageModel&&configured(generator)&&(!autoMeta||roleEnabled(provider,'vision',settings)&&!!model.trim()&&configured(provider))&&(!autoScale||vertexReady)&&(!needsPlan||canPlan)
  async function planBatch(task?:Progress):Promise<PlanItem[]>{

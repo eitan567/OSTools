@@ -95,3 +95,16 @@ test('desktop CLI planning uses stdin, isolates credentials and parses the retur
   assert.equal(output.toString().trim(),'A pear orchard at dawn')
  }finally{await rm(base,{recursive:true,force:true})}
 })
+
+test('Antigravity uses final text only, parses account data and rejects login for personal Gemini CLI',async()=>{
+ const {agyDetails,agyText,cliLogin}=await import('./app/cli.mjs')
+ assert(supports('Antigravity CLI','plan'))
+ const stream='{"event":"start"}\n{"event":"result","result":{"status":"SUCCESS","response":"ok"}}\n'
+ assert.equal(agyText(stream),'ok')
+ assert.throws(()=>agyText(stream.replace('SUCCESS','ERROR')))
+ const data=agyDetails('gemini-helium-high\tGemini Helium\n',JSON.stringify({response:'Gemini Models\tWeekly Limit Remaining\t70%\t2027-01-01T00:00:00Z\n'}))
+ assert.deepEqual(data.models,['gemini-helium-high'])
+ assert.equal(data.quotas[0].amount,'70%')
+ assert.deepEqual(agyDetails('','invalid'),{models:[],quotas:[]})
+ await assert.rejects(cliLogin('Gemini CLI'),/API key/)
+})

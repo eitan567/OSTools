@@ -4,18 +4,21 @@ import {cliWriters,connectors,roleEnabled,pluginRoles,disabledIds,configured} fr
 
 type Settings=Record<string,string>
 type Call=(body:object)=>Promise<Response>
-const states:Settings={missing:'Not installed',installed:'Installed · login unknown',signedIn:'Signed in locally',signedOut:'Sign-in required',unavailable:'Status unavailable',started:'Complete sign-in in the terminal, then refresh',verified:'Test request passed',unexpected:'Unexpected test response'}
-export function ConnectorManager({settings,keysSet,active,change,call,writer,choose,model}:{settings:Settings,keysSet:string[],active:string[],change:(key:string,value:string)=>void,call:Call,writer:string,choose:(id:string)=>void,model:string}){
+const states:Settings={needsKey:'Gemini API key required',keySaved:'Gemini API key saved',missing:'Not installed',installed:'Installed · login unknown',signedIn:'Signed in locally',signedOut:'Sign-in required',unavailable:'Status unavailable',started:'Complete sign-in in the terminal, then refresh',verified:'Test request passed',unexpected:'Unexpected test response'}
+export function ConnectorManager({settings,keysSet,active,change,call,writer,choose,model,picker,keyField}:{picker:(models:string[])=>React.ReactNode,keyField:React.ReactNode,settings:Settings,keysSet:string[],active:string[],change:(key:string,value:string)=>void,call:Call,writer:string,choose:(id:string)=>void,model:string}){
  const off:string[]=disabledIds(settings)
  const grants:Record<string,string[]>=pluginRoles(settings)
  const assigned:Settings={vision:active[0],image:active[1]==='Auto'?active[0]:active[1],plan:active[2]==='Use vision provider'?active[0]:active[2]}
+ const [account,updateAccount]=useState<{models:string[],quotas:{group:string,period:string,amount:string,reset:string}[]}>({models:[],quotas:[]})
  const [status,setStatus]=useState<Settings>({})
  const [pending,setPending]=useState<Settings>({})
  const [expanded,expand]=useState(cliWriters.includes(writer))
  async function invoke(id:string,action:string){
+  if(id==='Antigravity CLI'&&action!=='cliProbe')updateAccount({models:[],quotas:[]})
   setPending(old=>({...old,[id]:action}))
   try{
    const result=await (await call({action,provider:id,model:action==='cliProbe'&&id===writer?model:''})).json()
+   if(id==='Antigravity CLI'&&result.status==='signedIn')updateAccount({models:result.models||[],quotas:result.quotas||[]})
    setStatus(old=>({...old,[id]:result.status}))
   }catch(e){setStatus(old=>({...old,[id]:(e as Error).message}))}
   finally{setPending(old=>({...old,[id]:''}))}
@@ -32,10 +35,17 @@ export function ConnectorManager({settings,keysSet,active,change,call,writer,cho
   const state=status[id],disabled=!roleEnabled(id,'plan',settings)
   return <div className="connector" key={id}>
   <strong dir="ltr">{id}</strong><small role="status">{disabled?tr('Disabled'):pending[id]?'…':tr(states[state]||state||'Refresh status')}</small>
+  {id==='Gemini CLI'&&!disabled&&<><small>{tr('API key only. Personal Google sign-in moved to Antigravity CLI. API billing may apply.')}</small>{keyField}</>}
+  {id==='Antigravity CLI'&&!disabled&&<>
+   {account.quotas.map(q=><small key={q.group+q.period}><bdi dir="ltr">{q.group}</bdi> · {tr(q.period)} <bdi dir="ltr">{q.amount}</bdi> · {tr('Resets')} <bdi>{new Date(q.reset).toLocaleString(settings.language==='he'?'he-IL':'en-US')}</bdi></small>)}
+   {state==='signedIn'&&!account.quotas.length&&<small>{tr('Quota unavailable')}</small>}
+   {account.models.length>0&&<small>{account.models.length} {tr('Available models')}</small>}
+   {writer===id&&account.models.length>0&&<section>{picker(account.models)}</section>}
+  </>}
   <div>
    <button disabled={disabled||!!pending[id]} onClick={()=>invoke(id,'cliCheck')}>{tr('Refresh status')}</button>
-   <button disabled={disabled||!!pending[id]||state==='missing'} onClick={()=>invoke(id,'cliLogin')}>{tr('Sign in')}</button>
-   <button disabled={disabled||!!pending[id]||state==='missing'} onClick={()=>invoke(id,'cliProbe')}>{tr('Test CLI')}</button>
+   {id!=='Gemini CLI'&&<button disabled={disabled||!!pending[id]||state==='missing'} onClick={()=>invoke(id,'cliLogin')}>{tr('Sign in')}</button>}
+   <button disabled={disabled||!!pending[id]||state==='missing'||id==='Gemini CLI'&&!keysSet.includes('GEMINI_API_KEY')} onClick={()=>invoke(id,'cliProbe')}>{tr('Test CLI')}</button>
    <button aria-pressed={id===writer} disabled={disabled||!!pending[id]||(id!==writer&&state==='missing')} onClick={()=>choose(id===writer?'Use vision provider':id)}>{tr(id===writer?'Use vision provider':'Use for prompts')}</button>
   </div></div>
  })}</div></details>
