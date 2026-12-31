@@ -1,4 +1,6 @@
 const he:Record<string,string>={
+ "Antigravity reads a reduced JPEG in a temporary folder. Google may retain the session.":"Antigravity קורא עותק JPEG מוקטן בתיקייה זמנית. Google עשויה לשמור את השיחה.",
+ "Enable Image recognition in Connection permissions.":"יש להפעיל זיהוי תמונה בהרשאות החיבור.",
  "Automate with Chrome extension":"יצירה אוטומטית באמצעות תוסף Chrome",
  "Chrome connected":"Chrome מחובר",
  "Disconnect Flow":"ניתוק Flow",

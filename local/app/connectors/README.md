@@ -28,7 +28,7 @@ To share one connection, assign a supported model from it to each task. To split
 
 ## Antigravity CLI
 
-Install the official Google agy binary on PATH, in %LOCALAPPDATA%/agy/bin or in the private OSTools CLI folder. Tested with agy 1.6.7. Refresh status checks login --status, then models and usage --json. Quotas are model group allowances, not image counts. Select Prompts, choose a model or CLI default, add and activate the row, and save settings. The planning adapter uses one streamed text turn in a temporary directory with plan mode and sandbox requested. Google manages account sessions and conversation retention. No image files or OSTools API keys are passed to agy.
+Install the official Google agy binary on PATH, in %LOCALAPPDATA%/agy/bin or in the private OSTools CLI folder. Tested with agy 1.6.7. Refresh status checks login --status, then models and usage --json. Quotas are model group allowances, not image counts. Select Prompts, choose a model or CLI default, add and activate the row, and save settings. The planning adapter uses one streamed text turn in a temporary directory with plan mode and sandbox requested. Google manages account sessions and conversation retention. Image recognition uses view_file on a reduced preview.jpg in a fresh temporary working directory. The directory is removed after the request. Google may retain the session and its contents. If a separate metadata provider is selected it receives only a description. No OSTools API keys are passed to agy.
 
 ## Antigravity image creation
 

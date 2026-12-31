@@ -258,6 +258,8 @@ function AssignmentPicker({id,s,rows,current,keysSet,version,cliModels,store,ena
  <button disabled={!/^[a-zA-Z0-9][\w./:@-]{0,179}$/.test(row.model)&&!(cli&&row.model==='CLI default')||exists||!input&&!options.includes(row.model)} onClick={()=>{store(row);pick('')}}>{tr(editing?'Update row':'Add to list')}</button>
  </div>
 
+ {id==='Antigravity CLI'&&role==='vision'&&<small>{tr('Antigravity reads a reduced JPEG in a temporary folder. Google may retain the session.')}</small>}
+ {id==='Antigravity CLI'&&!valid.includes('vision')&&<small>{tr('Enable Image recognition in Connection permissions.')}</small>}
  {cli&&role!=='image'&&<div className="modelProbe">
  <button disabled={probe.running||!row.model||!permitted(s,id,role)} onClick={test}>{tr('Test selected task')}</button>
  <small role="status">{probe.key===candidate?tr(probe.message):tr(role==='vision'?'Recognition sends a reduced preview. Test uses a synthetic image.':'Test uses sample text and may consume quota.')}</small>

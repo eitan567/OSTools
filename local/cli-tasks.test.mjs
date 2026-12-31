@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import sharp from 'sharp'
 import {modelEntries} from './app/cli-catalog.mjs'
-import {codexArtifact,agyArtifact,claudeText} from './app/cli.mjs'
+import {agyText,codexArtifact,agyArtifact,claudeText} from './app/cli.mjs'
 import {outputOptions,resolveImage} from './app/image-models.mjs'
 import {assignments,activate,permitted} from './app/provider-shelf.mjs'
 import {createImage,analyzeAsset} from './app/cloud.mjs'
@@ -59,4 +59,21 @@ test('CLI catalogs retain model IDs and exclude hidden or default entries',()=>{
  assert.deepEqual(modelEntries('Codex CLI',{data:[{model:'text',inputModalities:['text']},{model:'hidden',hidden:true},{model:'--bad'}]}),{models:['text'],labels:{},noVision:['text']})
  assert.deepEqual(modelEntries('Claude Code',{models:[{value:'default'},{value:'sonnet',displayName:'Sonnet'}]}).labels,{sonnet:'Sonnet'})
  assert.deepEqual(modelEntries('GitHub Copilot',{configOptions:[{id:'model',options:[{value:'gpt-test'}]}]}).models,['gpt-test'])
+})
+
+test('Antigravity vision requires a completed read before accepting a response',()=>{
+ const result=JSON.stringify({event:'result',result:{status:'SUCCESS',response:'ok'}})
+ const stream=(tool_name,state)=>JSON.stringify({event:'step_update',step_update:{step_type:'tool',tool_name,state}})+'\n'+result
+ assert.equal(agyText(result),'ok')
+ assert.throws(()=>agyText(result,true))
+ assert.throws(()=>agyText(stream('read_file','ACTIVE'),true))
+ assert.throws(()=>agyText(stream('run_command','DONE'),true))
+ assert.equal(agyText(stream('read_file','DONE'),true),'ok')
+ const s={provider:'Gemini',model:'vision'}
+ const current=assignments(s,{generator:'Fal',imageModel:'google/nano-banana-3',writer:'Use vision provider'})
+ const row={task:'vision',id:'Antigravity CLI',model:'gemini-helium-high'}
+ const next=activate(s,current,row)
+ const after=assignments(next,JSON.parse(next.modelRoles))
+ assert.deepEqual(after,[current[0],current[1],row,current[3]])
+ assert(!permitted({...s,pluginRoles:'{"Antigravity CLI":["plan"]}'},row.id,'vision'))
 })
