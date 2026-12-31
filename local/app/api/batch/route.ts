@@ -8,7 +8,7 @@ import {authorized,account,manage,preferences} from '../../vault'
 import {CsvError,importRows,destination,upload} from '../../transfer.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
-import { mkdirSync,existsSync,readFileSync,writeFileSync } from 'node:fs'
+import { mkdirSync,existsSync,readFileSync,writeFileSync,statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import {createImage,enlargeImage,scaleFactor} from '../../cloud.mjs'
@@ -30,6 +30,7 @@ function db(){
       id TEXT PRIMARY KEY,name TEXT,width INTEGER,height INTEGER,
       title TEXT,keywords TEXT,category INTEGER,issue TEXT DEFAULT '')`)
     const cols=conn.prepare('PRAGMA table_info(assets)').all()
+    if(!cols.some(c=>c.name==='generatedAt'))conn.exec('ALTER TABLE assets ADD COLUMN generatedAt INTEGER')
     for(const col of ['original','releases','metadataSource','exportName','alpha','generated']){
       if(!cols.some(c=>c.name===col))conn.exec('ALTER TABLE assets ADD COLUMN '+col+' TEXT')
     }
@@ -47,6 +48,19 @@ const file=(id:string)=>resolve(home,id+'.jpg')
 const cutout=(id:string)=>resolve(home,id+'.alpha.png')
 const thumb=(id:string)=>resolve(home,id+'.thumb.jpg')
 const lookup=(id:string)=>db().prepare('SELECT * FROM assets WHERE id=?').get(id)
+// Legacy rows have no generation timestamp. Preserve that distinction in the UI.
+const legacyDates=new Map<string,number>()
+function withCreationTime(row:Record<string,unknown>){
+ if(!row.generated||row.generatedAt||typeof row.id!=='string')return row
+ const id=row.id
+ if(!legacyDates.has(id)){
+  try{
+   const stats=statSync(file(id))
+   legacyDates.set(id,Math.round(stats.mtimeMs||stats.birthtimeMs))
+  }catch{return row}
+ }
+ return {...row,fileTime:legacyDates.get(id)}
+}
 export async function GET(req:Request){
   if(!guard(req))return fail('Local access only',403)
   if(new URL(req.url).searchParams.has('session'))return account(req,db())
@@ -62,7 +76,7 @@ export async function GET(req:Request){
     if(!lookup(id))return fail('Unknown image',404)
     return new Response(readFileSync(thumb(id)),{headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store'}})
   }
-  return Response.json(db().prepare('SELECT * FROM assets ORDER BY rowid DESC').all(),{headers:{'Cache-Control':'no-store'}})
+  return Response.json(db().prepare('SELECT * FROM assets ORDER BY rowid DESC').all().map(withCreationTime),{headers:{'Cache-Control':'no-store'}})
 }
 async function ingest(bytes:Buffer,name:string,imported:string[]){
   if(!bytes.length||bytes.length>limit)throw Error('Input exceeds 45 MB or is empty')
@@ -251,7 +265,7 @@ export async function POST(req:Request){
       const imported:string[]=[]
       const original='generated-'+createHash('sha256').update(bytes).digest('hex').slice(0,12)+'.jpg'
       const added=await ingest(bytes,original,imported)
-      if(added)db().prepare("UPDATE assets SET generated='ai' WHERE id=?").run(imported[0])
+      if(added)db().prepare("UPDATE assets SET generated='ai', generatedAt=? WHERE id=?").run(Date.now(),imported[0])
       return Response.json({row:lookup(imported[0]),added})
     }
     if(action==='rename'){

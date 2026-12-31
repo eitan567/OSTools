@@ -1,5 +1,7 @@
 'use client'
 import {tr} from './language'
+import {Hints} from './Hints'
+import {creationGroup} from './creation-dates.mjs'
 import './workbench.css'
 import {useLibraryNavigation} from './LibraryNavigation'
 import {splash} from './splash.mjs'
@@ -22,7 +24,7 @@ function About({edition}:{edition:string}){
  const [open,toggle]=useState(false)
  const close=()=>toggle(false)
  return <>
-  <button className="aboutBadge" type="button" aria-label={'About OSTools · '+edition+' v'+version} aria-haspopup="dialog" title="About OSTools" onClick={()=>toggle(true)}>
+  <button className="aboutBadge" type="button" aria-label={'About OSTools · '+edition+' v'+version} aria-haspopup="dialog" data-tip={tr("About OSTools")} onClick={()=>toggle(true)}>
    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden><circle cx="10" cy="10" r="8"/><path d="M10 9v5M10 5.5v1.8"/></svg>
    <strong>{edition}</strong> v{version}
   </button>
@@ -360,7 +362,7 @@ const categories=['Animals','Buildings and Architecture','Business','Drinks','Th
 function categoryName(id?:number){return categories[(id||0)-1]||'Choose category'}
 type Field='title'|'keywords'|'category'
 type Meta={title:string,keywords:string,category:number}
-type Row=Partial<Meta>&{alpha?:string,generated?:string,exportName?:string,original?:string,releases?:string,metadataSource?:string,id:string,name:string,width:number,height:number,issue:string}
+type Row=Partial<Meta>&{alpha?:string,generated?:string,generatedAt?:number,fileTime?:number,exportName?:string,original?:string,releases?:string,metadataSource?:string,id:string,name:string,width:number,height:number,issue:string}
 
 const preview=(id:string)=>api+'?thumb='+id
 async function request(body:object|File){
@@ -444,6 +446,7 @@ function TagEditor({row,rows,draft,change,save,close,regenerate,busy}:{
 }
 
 const tools={
+ creations:'M2 5h16v13H2zM6 22h16V9M2 15l5-5 4 4 2-2 5 5M13 8h.2',
  gallery:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  cards:'M3 3h18v7H3zM3 14h18v7H3zM9 3v7M9 14v7',
  ready:'M20 12v8H4V4h11M9 10l4 4 8-9',
@@ -470,7 +473,7 @@ const tools={
 function Glyph({k}:{k:keyof typeof tools}){return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={tools[k]}/></svg>}
 type LibraryAction={icon:keyof typeof tools,label:string,hint?:string,run:()=>void,disabled:boolean}
 function actionButton({icon,label,hint,run,disabled}:LibraryAction){
- return <button key={label} aria-label={label} title={tr(hint||label)} disabled={disabled} onClick={run}><Glyph k={icon}/><span>{tr(label)}</span></button>
+ return <button key={label} aria-label={label} data-tip={tr(hint||label)} disabled={disabled} onClick={run}><Glyph k={icon}/><span>{tr(label)}</span></button>
 }
 function ActionMenu({exports=false,items}:{exports?:boolean,items:LibraryAction[]}){
  const id=exports?'library-export':'library-more'
@@ -492,7 +495,7 @@ function ActionMenu({exports=false,items}:{exports?:boolean,items:LibraryAction[
   return ()=>{observer.disconnect();window.removeEventListener('resize',position)}
  },[])
  return <div className={exports?'exportActions':'moreActions'}>
- <button ref={trigger} popoverTarget={id} className={exports?'primary':''} aria-label={label} title={exports&&items.every(a=>a.disabled)?'Select ready images to export':label} disabled={exports&&items.every(a=>a.disabled)}>
+ <button ref={trigger} popoverTarget={id} className={exports?'primary':''} aria-label={label} data-tip={tr(exports?(items.every(a=>a.disabled)?'Select ready images to export':'Export options'):label)} disabled={exports&&items.every(a=>a.disabled)}>
  <Glyph k={exports?'export':'more'}/>{exports&&<><span>{tr("Export")}</span><Glyph k="chevron"/></>}</button>
  <div ref={panel} id={id} popover="auto" className="actionList" aria-label={label} onToggle={position}
  onKeyDown={e=>{
@@ -568,11 +571,11 @@ function ImageCanvas({row,label}:{row:Row,label:string}){
   return ()=>el.removeEventListener('wheel',wheel)
  })
  return <section className="imageViewport">
- <div className="imageScale"><button onClick={()=>resize(0)}>{tr('Fit')}</button><button onClick={()=>step(-1)} aria-label="Zoom out">−</button>
- <button onClick={()=>resize(1)} title="1:1">{zoom?Math.round(zoom*100)+'%':'1:1'}</button>
- <button onClick={()=>step(1)} aria-label="Zoom in">+</button></div>
+ <div className="imageScale"><button onClick={()=>resize(0)}>{tr('Fit')}</button><button onClick={()=>step(-1)} aria-label="Zoom out" data-tip={tr("Zoom out")}>−</button>
+ <button onClick={()=>resize(1)} data-tip={tr("Actual size")}>{zoom?Math.round(zoom*100)+'%':'1:1'}</button>
+ <button onClick={()=>step(1)} aria-label="Zoom in" data-tip={tr("Zoom in")}>+</button></div>
  <div className="panView" ref={viewport} dir="ltr" onKeyDown={e=>{if(e.key==='Escape')resize(0)}}>
- <button aria-label={zoom?'Fit image':'Zoom image'} className={zoom?'actual':'fit'}
+ <button data-tip={tr('Click to zoom. Drag when enlarged.')} aria-label={zoom?'Fit image':'Zoom image'} className={zoom?'actual':'fit'}
  style={zoom?{width:row.width*zoom,height:row.height*zoom}:{width:'min(100%, '+row.width+'px, '+(row.width/row.height*100)+'cqh)',aspectRatio:row.width+'/'+row.height}}
  onPointerDown={e=>{const el=viewport.current!;drag.current={x:e.clientX,y:e.clientY,left:el.scrollLeft,top:el.scrollTop,moved:false};e.currentTarget.setPointerCapture(e.pointerId)}}
  onPointerMove={e=>{const d=drag.current;if(!d||!e.buttons||!zoom)return
@@ -583,15 +586,40 @@ function ImageCanvas({row,label}:{row:Row,label:string}){
  </section>
 }
 
-function CreationResults({rows,ids,open}:{rows:Row[],ids:string[],open:(r:Row)=>void}){
- const [selected,select]=useState('')
- const results=ids.map(id=>rows.find(row=>row.id===id)).filter((r):r is Row=>!!r).reverse()
- const current=results.find(r=>r.id===selected)||results[0]
- if(!current)return null
- return <div className="creationResults" dir="ltr">
- <button className="renderPreview" onClick={()=>open(current)}><img src={api+'?full='+current.id} alt={current.title||current.name}/></button>
- <div className="renderStrip">{results.map(r=><button key={r.id} title={r.title||r.name} aria-pressed={r.id===current.id} onClick={()=>select(r.id)}><img loading="lazy" src={preview(r.id)} alt={r.title||r.name}/></button>)}</div>
- <small>{current.width} × {current.height} · {current.title||current.name}</small></div>
+function Creations({rows,open,create,language}:{rows:Row[],open:(row:Row)=>void,create:()=>void,language:string}){
+ const [now,tick]=useState(()=>new Date())
+ useEffect(()=>{
+  const tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1)
+  const timer=setTimeout(()=>tick(new Date()),Math.max(1,tomorrow.getTime()-Date.now()+100))
+  return ()=>clearTimeout(timer)
+ },[now])
+ const groups=useMemo(()=>{
+  const timestamp=(r:Row)=>r.generatedAt||r.fileTime||0
+  const byDate=new Map<string,Row[]>()
+  for(const r of [...rows].sort((a,b)=>timestamp(b)-timestamp(a))){
+   const key=creationGroup(timestamp(r),now)
+   if(!byDate.has(key))byDate.set(key,[])
+   byDate.get(key)!.push(r)
+  }
+  return [...byDate]
+ },[rows,now])
+ const format=new Intl.DateTimeFormat(language==='he'?'he-IL':'en-US',{dateStyle:'medium',timeStyle:'short'})
+ return <div className="creations">
+ <div className="creationHead"><h2>{tr('Creations')} <small>({rows.length})</small></h2><button className="blue" onClick={create}><Glyph k="create"/>{tr('Create images')}</button></div>
+ {!rows.length&&<p>{tr('Images you generate will appear here, grouped by date.')}</p>}
+ {groups.map(([key,items])=><details open key={key}>
+ <summary data-tip={tr('Expand or collapse this date group')}>{tr(key)} <small>({items.length})</small></summary>
+ <div className="creationGrid">{items.map(row=>{
+  const label=row.exportName||row.original||row.name
+  const date=row.generatedAt||row.fileTime
+  const info=[label,row.title,date&&((row.generatedAt?'':tr('Estimated')+' · ')+format.format(date)),
+   row.width+' × '+row.height+' px · '+(row.width*row.height/1e6).toFixed(2)+' MP',row.category&&categoryName(row.category),row.keywords].filter(Boolean).join('\n')
+  return <div className="creationTile" key={row.id}>
+   <button className="openCreation" aria-label={tr('Open image')+' · '+label} onClick={()=>open(row)}><img loading="lazy" alt={label} src={preview(row.id)}/></button>
+   <button className="creationInfo" aria-label={tr('Image details')+' · '+label} data-tip={info}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v2"/></svg></button>
+  </div>
+ })}</div></details>)}
+ </div>
 }
 
 function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,settings:Settings,keysSet:string[],persist:(s:Settings)=>Promise<void>,logout:()=>void}){
@@ -623,12 +651,16 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const [history,setHistory]=useState<string[]>([])
  const find=useRef<HTMLInputElement>(null)
  useEffect(()=>{if(message)setHistory(h=>[...h.slice(-99),message])},[message])
- const creating=tab==='creation'
+ const creating=tab==='creation',browsing=tab==='creations'
+ const [hasCreations,setHasCreations]=useState(false)
+ const [fromCreations,setFromCreations]=useState<string[]>([])
+ const generated=useMemo(()=>rows.filter(row=>row.generated),[rows])
+ function browseCreations(){setHasCreations(true);setTab('creations')}
  const active=rows.find(r=>r.id===tab)
  const fitColumns=useMemo(()=>view==='Table'&&typeof document!=='undefined'
   ?columnLayout(visible,settings.density==='Compact',status):undefined,
   [rows,filter,query,target,view,settings.density,settings.language])
- const {shown,scope,scroller,pageKey,controls,pages,modes}=useLibraryNavigation(visible,view,filter,query,creating||!!active,settings.density,settings.libraryNavigation,value=>persist({libraryNavigation:value}),note,fitColumns)
+ const {shown,scope,scroller,pageKey,controls,pages,modes}=useLibraryNavigation(visible,view,filter,query,creating||browsing||!!active,settings.density,settings.libraryNavigation,value=>persist({libraryNavigation:value}),note,fitColumns)
  const all=scope.length>0&&scope.every(r=>selected.includes(r.id))
  async function run(files:File[]=[]){
   if(busy)return
@@ -756,7 +788,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
    finally{setBusy(false)}
   }
   queue.add('Create · '+generator+' / '+imageModel,total,[],async task=>{
-  setProducing(true);setRenders([])
+  setProducing(true);setMade(0)
   const created:string[]=[]
   try{
    const direct=[brief,options.style,options.audience,options.avoid&&'Exclude '+options.avoid].filter(Boolean).join('. ')
@@ -769,8 +801,8 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
     const {row,added}:{row:Row,added:boolean}=await (await request({action:'createImage',prompt:batch[i-1].text.trim(),provider:generator,model:imageModel,ratio,resolution})).json()
     if(!added)throw Error('Duplicate result. Existing image and metadata preserved.')
     created.push(row.id);last([...created])
-    setRenders(old=>[...old,row])
-    if(created.length===1)document.querySelector('.desk .composer')?.scrollTo(0,0)
+    setMade(created.length)
+    if(created.length===1)setHasCreations(true)
     await refresh()
     if(autoMeta){
      await task.before('Analyzing preview '+progress)
@@ -832,7 +864,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const [inPanel,editPanel]=useState(false)
  function cell(row:Row,field:Field,inDialog=false,panel=false){
   const text=field==='category'?categoryName(row.category):row[field]||'Add '+field
-  const refreshButton=<button className="regen" disabled={busy} aria-label={'Regenerate '+field} onClick={()=>{editPanel(panel);begin(row,field,true)}}>↻</button>
+  const refreshButton=<button className="regen" data-tip={tr("Regenerate this field with AI")} disabled={busy} aria-label={'Regenerate '+field} onClick={()=>{editPanel(panel);begin(row,field,true)}}>↻</button>
   if(field==='keywords'||!draft||draft.id!==row.id||draft.field!==field||!!detail!==inDialog||(!inDialog&&inPanel!==panel))
    return <div className="meta"><button className="value" disabled={busy} aria-label={'Edit '+field+' · '+text} onClick={()=>{editPanel(panel);begin(row,field)}}>{field==='keywords'?<TagPreview key={text} text={row.keywords||''}/>:text}</button>{refreshButton}</div>
   return <div className="editor" onKeyDown={e=>{
@@ -858,11 +890,10 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
   // Only the layout surface itself opens details. Child controls keep their own actions.
   if(target instanceof Element&&target.matches('tr,td,article,.assetText,.assetState,.assetInfo'))inspect(row)
  }
- const picture=(r:Row)=><button className="picture" aria-label={'Preview '+r.name} onClick={e=>{e.stopPropagation();openFile(r)}}><img loading="lazy" alt="" src={preview(r.id)}/></button>
- const [renders,setRenders]=useState<Row[]>([])
- const [producing,setProducing]=useState(false)
- const resultIds=renders.length?renders.map(r=>r.id):rows.filter(r=>r.generated).slice(0,20).reverse().map(r=>r.id)
+ const picture=(r:Row)=><button className="picture" data-tip={tr("Open in a zoomable tab")} aria-label={'Preview '+r.name} onClick={e=>{e.stopPropagation();openFile(r)}}><img loading="lazy" alt="" src={preview(r.id)}/></button>
  const [lastIds,last]=useState<string[]>([])
+ const [made,setMade]=useState(0)
+ const [producing,setProducing]=useState(false)
  const [rename,propose]=useState<{row:Row,text:string}[]>([])
  const [progress,report]=useState('')
  const stop=useRef(false)
@@ -896,10 +927,12 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  }
  const [filesPane,setFilesPane]=useState(true),[propsPane,setPropsPane]=useState(true),[output,setOutput]=useState(false)
  const [leftWidth,setLeftWidth]=useState(208),[rightWidth,setRightWidth]=useState(280)
- const current=active||shown.find(r=>r.id===cursor)||shown[0]
+ const current=active||(browsing?generated.find(r=>r.id===cursor)||generated[0]:shown.find(r=>r.id===cursor)||shown[0])
  const labelOf=(r:Row)=>r.exportName||r.original||r.name
- function openFile(r:Row){setTabs(t=>t.includes(r.id)?t:[...t,r.id]);focusFile(r.id);setTab(r.id);requestAnimationFrame(()=>document.querySelector('.desk .tabs [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'}));if(mobile)setFilesPane(false)}
- function closeFile(id:string){setTabs(t=>t.filter(i=>i!==id));if(tab===id)setTab('')}
+ function openFile(r:Row){
+  setFromCreations(old=>browsing?[...old.filter(id=>id!==r.id),r.id]:old.filter(id=>id!==r.id))
+  setTabs(t=>t.includes(r.id)?t:[...t,r.id]);focusFile(r.id);setTab(r.id);requestAnimationFrame(()=>document.querySelector('.desk .tabs [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'}));if(mobile)setFilesPane(false)}
+ function closeFile(id:string){setTabs(t=>t.filter(i=>i!==id));if(tab===id)setTab(hasCreations&&fromCreations.includes(id)?'creations':'');setFromCreations(old=>old.filter(i=>i!==id))}
  function resizePanel(side:'left'|'right',e:React.PointerEvent<HTMLDivElement>){
   if(!e.currentTarget.hasPointerCapture(e.pointerId))return
   if(side==='left')setLeftWidth(Math.max(156,Math.min(340,(document.dir==='rtl'?innerWidth-e.clientX:e.clientX)-48)))
@@ -926,18 +959,18 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
   window.addEventListener('keydown',key)
   return ()=>window.removeEventListener('keydown',key)
  },[busy])
- const icon=(k:keyof typeof tools,title:string,act:()=>void,pressed?:boolean,disabled=false)=><button type="button" className="tool" title={tr(title)} aria-label={tr(title)} aria-pressed={pressed} disabled={disabled} onClick={act}><Glyph k={k}/></button>
+ const icon=(k:keyof typeof tools,title:string,act:()=>void,pressed?:boolean,disabled=false)=><button type="button" className="tool" data-tip={tr(title)} aria-label={tr(title)} aria-pressed={pressed} disabled={disabled} onClick={act}><Glyph k={k}/></button>
  const showLeft=filesPane&&!mobile,showRight=propsPane&&!mobile
 
  const name=(r:Row)=><button className="filename" onClick={()=>openFile(r)}>{r.exportName||r.original||r.name}{r.exportName&&<small>{tr("Original ·")} {r.original||r.name}</small>}</button>
  const selection:LibraryAction[]=[
   {icon:'ready',label:'Select ready',hint:'Select all ready images',disabled:busy||!ready.length,run:()=>setSelected(ready.map(r=>r.id))}
  ]
- if(selected.length)selection.push({icon:'close',label:'Clear ('+selected.length+')',hint:'Clear selection · '+selected.length,disabled:busy,run:()=>setSelected([])})
+ if(selected.length)selection.push({icon:'close',label:'Clear ('+selected.length+')',hint:tr('Clear selection')+' · '+selected.length,disabled:busy,run:()=>setSelected([])})
  const processing:LibraryAction[]=[
   {icon:'rename',label:'Rename',hint:'Rename selected files',disabled:busy||!chosen.length,run:()=>startNames(chosen)},
-  {icon:'create',label:model.trim()?'Analyze':'Set up AI',disabled:busy||(!model.trim()?!!queue.count:!rows.length),run:()=>model.trim()?processSelected('cloud'):edit('AI models')},
-  {icon:'upscale',label:'Upscale',hint:'Upscale to '+target+' MP',disabled:busy||!chosen.some(r=>!r.alpha&&r.width*r.height<target*1e6),run:()=>processSelected('upscale')}
+  {icon:'create',label:model.trim()?'Analyze':'Set up AI',hint:model.trim()?'Generate titles, keywords and categories from image previews':'Manage AI connections',disabled:busy||(!model.trim()?!!queue.count:!rows.length),run:()=>model.trim()?processSelected('cloud'):edit('AI models')},
+  {icon:'upscale',label:'Upscale',hint:tr('Upscale to')+' '+target+' MP',disabled:busy||!chosen.some(r=>!r.alpha&&r.width*r.height<target*1e6),run:()=>processSelected('upscale')}
  ]
  const etsy:LibraryAction={icon:'shop',label:'Etsy',hint:'Create Etsy products',disabled:busy||!chosen.length||chosen.length>100,run:()=>openProducts(true)}
  const pane=(side:'left'|'right')=><fieldset className="studio createControls" disabled={planning}>
@@ -946,11 +979,12 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  </fieldset>
  return <main className="shell" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(!busy&&!editing&&!detail&&!creating)run([...e.dataTransfer.files])}}>
  {opening&&<div dangerouslySetInnerHTML={{__html:splash}}/>}
+ <Hints/>
  <div className="desk" style={{'--l':showLeft?'min('+leftWidth+'px,22vw)':'0px','--r':showRight?'min('+rightWidth+'px,30vw)':'0px'} as React.CSSProperties}>
  <div className="titlebar"><strong><Glyph k="image"/> OSTools</strong>
- <button onClick={()=>picker.current?.click()} disabled={busy}>{tr("Import")}</button><button onClick={launchStudio} disabled={busy}>{tr("Create")}</button>
+ <button data-tip={tr('Import files')+' · Ctrl O'} onClick={()=>picker.current?.click()} disabled={busy}>{tr("Import")}</button><button onClick={launchStudio} disabled={busy}>{tr("Create")}</button>
  <SettingsMenu select={edit} disabled={busy||!!queue.count}/>
- <label><Glyph k="search"/><input ref={find} type="search" placeholder={tr("Search library")} aria-label={tr("Search library")} value={query} onChange={e=>{setTab('');search(e.target.value)}}/><kbd>Ctrl F</kbd></label>
+ <label data-tip={tr('Search by filename, title, keyword or category')+' · Ctrl F'}><Glyph k="search"/><input ref={find} type="search" placeholder={tr("Search library")} aria-label={tr("Search library")} value={query} onChange={e=>{setTab('');search(e.target.value)}}/><kbd>Ctrl F</kbd></label>
  {icon(settings.language==='he'?'right':'left','Toggle explorer · Ctrl B',()=>setFilesPane(!filesPane),showLeft)}
  {icon('bottom','Toggle output · Ctrl J',()=>setOutput(!output),output)}
  {icon(settings.language==='he'?'left':'right','Toggle properties',()=>setPropsPane(!propsPane),showRight)}
@@ -959,6 +993,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  {icon('library','Explorer',()=>setFilesPane(!filesPane),showLeft)}
  {icon('search','Find assets',showSearch)}
  {icon('create','Create images',launchStudio,creating,busy)}
+ {icon('creations','Browse creations by date',browseCreations,browsing)}
  {icon('shop','Etsy products',()=>chosen.length?openProducts(true):note('Select one or more designs in the library first.'),products,busy||chosen.length>100)}
  {icon('export','Export ZIP + CSV',()=>processSelected('export'),undefined,blocked)}
  <span className="space"/>
@@ -978,17 +1013,18 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <div className="sash" onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={e=>resizePanel('left',e)}/>
  </aside>}
  <div className="work">
- <div className="tabs"><button aria-pressed={!creating&&!active} onClick={()=>setTab('')}><Glyph k="table"/>{tr("Image library")}</button>
+ <div className="tabs"><button aria-pressed={!creating&&!browsing&&!active} onClick={()=>setTab('')}><Glyph k="table"/>{tr("Image library")}</button>
  {studio&&<div aria-pressed={creating}><button onClick={launchStudio}><Glyph k="create"/>{tr("Creation")}</button>{icon("close","Close Creation",()=>{openStudio(false);if(creating)setTab("")},undefined,planning)}</div>}
- {tabs.map(id=>{const r=rows.find(x=>x.id===id);return r&&<div key={id} aria-pressed={id===tab}><button title={labelOf(r)} onClick={()=>setTab(id)}><Glyph k="image"/><span>{labelOf(r)}</span></button>{icon('close','Close '+labelOf(r),()=>closeFile(id))}</div>})}</div>
- {!creating&&<div className="crumb"><span>{tr("Workspace")}</span> <span aria-hidden="true" className="trailArrow">›</span> <span>{tr(filter==='All'?'All images':filter)}</span> <span aria-hidden="true" className="trailArrow">›</span> <strong dir={active?"ltr":undefined}>{active?labelOf(active):visible.length+" "+tr("files")}</strong><span className="space"/>
+ {hasCreations&&<div aria-pressed={browsing}><button onClick={browseCreations} data-tip={tr('Browse creations by date')}><Glyph k="creations"/>{tr('Creations')} ({generated.length})</button>{icon('close','Close creations',()=>{setHasCreations(false);if(browsing)setTab(studio?'creation':'')})}</div>}
+ {tabs.map(id=>{const r=rows.find(x=>x.id===id);return r&&<div key={id} aria-pressed={id===tab}><button title={labelOf(r)} onClick={()=>setTab(id)}><Glyph k="image"/><span>{labelOf(r)}</span></button>{icon('close',tr('Close')+' '+labelOf(r),()=>closeFile(id))}</div>})}</div>
+ {!creating&&!browsing&&<div className="crumb"><span>{tr("Workspace")}</span> <span aria-hidden="true" className="trailArrow">›</span> <span>{tr(filter==='All'?'All images':filter)}</span> <span aria-hidden="true" className="trailArrow">›</span> <strong dir={active?"ltr":undefined}>{active?labelOf(active):visible.length+" "+tr("files")}</strong><span className="space"/>
  <button disabled={busy} onClick={()=>picker.current?.click()}><Glyph k="import"/>{tr("Import files")}</button><button className="blue" disabled={busy} onClick={launchStudio}><Glyph k="create"/>{tr("Create images")}</button></div>}
  <input hidden multiple ref={picker} type="file" accept=".jpg,.jpeg,.png,.webp,.zip,.csv" onChange={e=>{run(Array.from(e.target.files||[]));e.target.value='';library()}}/>
- {creating?<div className="composer">
+ {hasCreations&&<div className="creationHost" hidden={!browsing}><Creations rows={generated} open={openFile} create={launchStudio} language={settings.language}/></div>}
+ {browsing?null:creating?<div className="composer">
  <div className="composeInner">
- <h2>{tr("Create images")}</h2>
- {producing&&<button role="status" onClick={showQueue}>{tr('Processing batch')} · <bdi dir="ltr">{renders.length} / {total}</bdi> · {tr('Queue')}</button>}
- <CreationResults key={resultIds.at(-1)} rows={[...rows,...renders]} ids={resultIds} open={openFile}/>
+ <div className="creationHead"><h2>{tr("Create images")}</h2><button className="blue" onClick={browseCreations} data-tip={tr('Browse creations by date')}><Glyph k="creations"/>{tr('Creations')} ({generated.length})</button></div>
+ {producing&&<button role="status" onClick={showQueue}>{tr('Processing batch')} · <bdi dir="ltr">{made} / {total}</bdi> · {tr('Queue')}</button>}
  <fieldset className="studio" disabled={planning}>
  <label>{tr("Brief or topic · optional")}<textarea dir="auto" rows={4} maxLength={3000} placeholder={tr("Leave blank for suggested stock topics, or describe a creative direction…")} value={brief} onChange={e=>{setBrief(e.target.value);setPrompts([])}}/></label>
  <Inspiration call={request} stock={keysSet.includes('ADOBE_STOCK_KEY')} writer={writer} writerModel={cliWriters.includes(writer)?'':writerModel} apply={text=>{setBrief(old=>[old,text].filter(Boolean).join('\n').slice(0,3000));setPrompts([]);explain('')}}/>
@@ -996,8 +1032,8 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  {!showLeft&&<details><summary>{tr("Batch ·")} {total} {tr("images")}</summary>{pane('left')}</details>}
  {!showRight&&<details><summary>{tr("Output & style ·")} {ratio} · {resolution}</summary>{pane('right')}</details>}
  <fieldset className="studio" disabled={planning}>
- <div className="composeActions"><button disabled={busy||!validCount||!canPlan} onClick={previewPlan}>{planning?'Planning…':prompts.length?'Suggest new prompts':tr('Preview prompts')}</button>
- <button className="primary" disabled={busy||planning||!validCount||!canCreate||prompts.some(p=>!p.text.trim())} onClick={createBatch}>{needsPlan?tr('Plan & create'):tr('Create')} {total} {tr(total===1?'image':'images')}</button></div>
+ <div className="composeActions"><button data-tip={tr('Plan prompts for review before generating images')} disabled={busy||!validCount||!canPlan} onClick={previewPlan}>{planning?'Planning…':prompts.length?'Suggest new prompts':tr('Preview prompts')}</button>
+ <button data-tip={tr('Start the batch with the selected generator. Usage charges may apply.')} className="primary" disabled={busy||planning||!validCount||!canCreate||prompts.some(p=>!p.text.trim())} onClick={createBatch}>{needsPlan?tr('Plan & create'):tr('Create')} {total} {tr(total===1?'image':'images')}</button></div>
  {prompts.map((p,i)=><label key={i}>{i+1}. {p.topic}<small>{p.reason}</small><textarea dir="ltr" rows={3} maxLength={4000} value={p.text} onChange={e=>setPrompts(prompts.map((q,j)=>i===j?{...q,text:e.target.value}:q))}/></label>)}
  {problem&&<div role="alert">{problem}</div>}
 
@@ -1016,7 +1052,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  </div></div>:active?<div className="canvas"><ImageCanvas key={active.id} row={active} label={labelOf(active)}/><div>{selectBox(active)} {tr("Select for batch ·")} <bdi dir="ltr">{active.width} × {active.height}</bdi> {tr("px")} <button onClick={()=>inspect(active)}>{tr("Image details")}</button></div></div>:<>
  <section className={settings.density+(pages?" paged":"")}>
  <div className="bar libraryTools" role="group" aria-label="Library actions">
- <nav aria-label="Library view">{(['Table','Gallery','Cards'] as const).map((v,i)=><button key={v} title={tr(v)} aria-label={tr(v)} aria-pressed={view===v} onClick={()=>switchTo(v)}><Glyph k={(['table','gallery','cards'] as const)[i]}/></button>)}</nav>
+ <nav aria-label="Library view">{(['Table','Gallery','Cards'] as const).map((v,i)=><button key={v} data-tip={tr(v)} aria-label={tr(v)} aria-pressed={view===v} onClick={()=>switchTo(v)}><Glyph k={(['table','gallery','cards'] as const)[i]}/></button>)}</nav>
  {modes}
  <div className="selectionTools" role="group" aria-label="Selection">{selection.map(actionButton)}{!!selected.length&&<b>{selected.length}</b>}</div>
  <div className="processingTools" role="group" aria-label="Processing">{processing.map(actionButton)}</div>
@@ -1068,11 +1104,11 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <details><summary>{tr("File info")}</summary><small>{tr("Original")}</small><bdi dir="ltr">{current.original||current.name}</bdi><small>{tr("Export")}</small><bdi dir="ltr">{current.exportName||current.name}</bdi><small>{tr("Source")}</small><bdi dir="ltr">{current.metadataSource||'—'}</bdi></details>
  <button className="blue" onClick={()=>inspect(current)}>{tr("Image details")}</button></div>:<div className="idle"><Glyph k="image"/>{tr("Select an image to view its details and edit metadata.")}</div>}</>}
  </aside>}
- <div className="foot"><button className="queueButton" aria-pressed={output&&panel==='jobs'} onClick={()=>output&&panel==='jobs'?setOutput(false):showQueue()}>{tr("Queue ·")} {queue.count}</button>
- <button onClick={()=>{selectPanel('log');setOutput(!output||panel!=='log')}}><bdi dir="ltr">❯_</bdi> {tr(busy?"Working":"Output")}</button><span>{selected.length} {tr("selected")}</span><span>{ready.length} {tr("ready")}</span>
- <button className="msg" title={message} onClick={()=>{selectPanel('log');setOutput(true)}}><bdi>{tr(message||'Local workspace')}</bdi></button>
+ <div className="foot"><button className="queueButton" data-tip={tr("Show batch progress and controls")} aria-pressed={output&&panel==='jobs'} onClick={()=>output&&panel==='jobs'?setOutput(false):showQueue()}>{tr("Queue ·")} {queue.count}</button>
+ <button data-tip={tr('Show recent activity')} onClick={()=>{selectPanel('log');setOutput(!output||panel!=='log')}}><bdi dir="ltr">❯_</bdi> {tr(busy?"Working":"Output")}</button><span>{selected.length} {tr("selected")}</span><span>{ready.length} {tr("ready")}</span>
+ <button className="msg" data-tip={tr(message||"Show recent activity")} onClick={()=>{selectPanel('log');setOutput(true)}}><bdi>{tr(message||'Local workspace')}</bdi></button>
  {lastIds.length>0&&<button className="recentBatch" disabled={busy} onClick={()=>startNames(rows.filter(r=>lastIds.includes(r.id)))}>{tr("Rename imported (")}{lastIds.length})</button>}
- <button disabled={busy||!!queue.count} onClick={()=>edit('AI models')}>{check?.ok?'✓ ':''}{provider||'Settings'}</button>
+ <button data-tip={tr('Manage AI connections')} disabled={busy||!!queue.count} onClick={()=>edit('AI models')}>{check?.ok?'✓ ':''}{provider||'Settings'}</button>
  <About edition={edition}/></div>
  </div>
 

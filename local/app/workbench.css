@@ -147,7 +147,7 @@ main.entry form p,main.entry form small,main.entry form label{color:#bac5d4}
 .shell dialog [data-result=fail],.shell [role=alert],main.entry [role=alert]{color:#ff998c}
 .shell dialog :is(.tagList,.tagPreview) button{background:transparent}
 @media(max-width:1100px){.desk .crumb{font-size:0}.desk .crumb button{font-size:12px}.desk .work .bar button{font-size:11px}.desk .work .bar{max-height:110px}}
-@media(max-width:760px){.desk .titlebar .tool[title*="output"]{margin-left:auto}.desk .work .bar{max-height:98px}.desk .work .bar nav{width:100%}.desk .work .bar nav button{flex:1}}
+@media(max-width:760px){.desk .titlebar .tool[data-tip*="output"]{margin-left:auto}.desk .work .bar{max-height:98px}.desk .work .bar nav{width:100%}.desk .work .bar nav button{flex:1}}
 
 .aboutBadge,.entry form button.aboutBadge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--edge);border-radius:6px;padding:5px 9px;font-size:12px;font-weight:400;line-height:16px;background:var(--soft);color:var(--accent);white-space:nowrap}
 .entry form button.aboutBadge{align-self:center;margin:14px auto 0}
@@ -431,7 +431,7 @@ html[dir=rtl] .desk .titlebar{padding-left:10px}
 html[dir=rtl] .desk .titlebar strong{margin-right:0}
 html[dir=rtl] .desk .titlebar input{direction:rtl}
 html[dir=rtl] .desk .libraryTools .actionList{direction:rtl}
-html[dir=rtl] .desk .foot{direction:ltr}
+
 html[dir=rtl] .desk .foot .msg{direction:rtl}
 
 .fields>.modelRoles,.fields>h3{grid-column:1/-1}
@@ -451,17 +451,9 @@ html[dir=rtl] .desk .foot .msg{direction:rtl}
 .desk .panView button.actual{cursor:zoom-out}
 .desk .panView button.actual:active{cursor:grabbing}
 .desk .panView img{display:block;pointer-events:none;max-width:none;max-height:none}
-.creationResults{display:grid;min-width:0;gap:6px;margin-block:12px}
-.desk .renderPreview{display:block;padding:0;background:#0e1219;cursor:zoom-in;overflow:hidden}
-.renderPreview img{display:block;object-fit:contain;width:100%;height:clamp(155px,34vh,430px)}
-.renderStrip{display:flex;overflow-x:auto;gap:6px}
-.desk .renderStrip button{padding:2px;border:1px solid transparent}
-.desk .renderStrip button[aria-pressed=true]{border-color:#65b4ff}
-.renderStrip img{display:block;width:70px;height:50px;object-fit:cover}
-.creationResults small{overflow-wrap:anywhere}
 .desk .trailArrow{direction:ltr;unicode-bidi:isolate}
 html[dir=rtl] .desk :is(.trailArrow,.steps button){transform:scaleX(-1)}
-html[dir=rtl] .desk :is(.assetText>small,.source button,.canvas>div bdi,td:nth-child(5),.summary bdi,.creationResults,.imageScale,kbd){direction:ltr;text-align:left;unicode-bidi:isolate}
+html[dir=rtl] .desk :is(.assetText>small,.source button,.canvas>div bdi,td:nth-child(5),.summary bdi,.imageScale,kbd){direction:ltr;text-align:left;unicode-bidi:isolate}
 
 html[dir=rtl] .shell textarea[dir=auto]{unicode-bidi:plaintext;text-align:start}
 html[dir=rtl] .desk .crumb strong:not([dir=ltr]){text-align:right}
@@ -528,3 +520,26 @@ html[dir=rtl] .shell dialog .fields input[type=password]:placeholder-shown{text-
 .shell dialog .connectorGrid small{border:none;margin:0;padding:0}
 .connectorGrid strong{text-align:inherit}
 .connectorGrid .connector button[aria-pressed=true]{border-color:#529fea}
+
+.desk .creationHost{flex:1;min-height:0;overflow:auto;background:#161b23}
+.desk .creations{padding:14px 18px 24px}
+.creationHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.creationHead h2{font-size:18px;margin:0;font-weight:600}
+.desk .creations summary{background:transparent;letter-spacing:0;text-transform:none;font-weight:500;font-size:14px;padding:9px 0;gap:6px}
+.desk .creations summary::after{content:'';height:1px;flex:1;background:#343e4c;margin-inline-start:6px}
+.desk .creations summary:hover{color:#8cc6ff}
+.desk .creations small{display:inline;margin:0;color:var(--muted);font-size:12px}
+.creationGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:12px;padding:3px 0 16px}
+.creationTile{position:relative;aspect-ratio:4/3;min-width:0}
+.desk .creationTile .openCreation{width:100%;height:100%;padding:0;border:1px solid #354050;overflow:hidden;background:#10151b;border-radius:6px;cursor:zoom-in}
+.desk .creationTile .openCreation:is(:focus-visible,:hover){border-color:#63adff}
+.creationTile img{display:block;width:100%;height:100%;object-fit:cover}
+.desk .creationTile .creationInfo{position:absolute;inset-block-start:7px;inset-inline-end:7px;width:26px;height:26px;padding:0;background:#0f1724d9;color:white;border:1px solid #ffffff44;border-radius:50%}
+.desk .creationTile .creationInfo:is(:hover,:focus-visible){background:#075ea8}
+.ostHint{position:fixed;z-index:2147483645;pointer-events:none;max-width:min(350px,calc(100vw - 16px));max-height:calc(100vh - 20px);overflow:hidden;overflow-wrap:anywhere;color:#e6edf7;background:#202833;border:1px solid #48586c;box-shadow:0 5px 16px #0005;padding:7px 10px;border-radius:5px;font:12px/1.5 "Segoe UI",sans-serif}
+.ostHint div+div{margin-top:3px;color:#bccadc}
+.ostHint div:last-child{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.ostHint div:first-child{font-weight:600}
+html[dir=rtl] .desk .foot{direction:rtl;padding-left:0;padding-right:10px}
+html[dir=rtl] .desk .foot :is(.msg,.recentBatch){text-align:right}
+html[dir=rtl] .desk .foot .aboutBadge{direction:ltr;border-left:0;border-right:1px solid #ffffff36}

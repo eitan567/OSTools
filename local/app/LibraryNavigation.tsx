@@ -125,7 +125,7 @@ export function useLibraryNavigation<T>(items:T[],view:string,filter:string,quer
  const modes=<div className="modes" role="group" aria-label="Navigation mode">
   {[true,false].map(value=>{
    const label=value?'Pages':'Infinite'
-   return <button key={label} disabled={saving} aria-label={label} title={value?'Pages · fit to window':'Infinite scroll'} aria-pressed={pages===value} onClick={()=>pages!==value&&change({pages:value})}>
+   return <button key={label} disabled={saving} aria-label={label} data-tip={tr(value?'Pages · fit to window':'Infinite scroll')} aria-pressed={pages===value} onClick={()=>pages!==value&&change({pages:value})}>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
      <path d={value?'M8 4h12v14H8zM4 8v13h12M11 9h6M11 13h4':'M12 12C9 8 8 7 6 7a5 5 0 0 0 0 10c4 0 8-10 12-10a5 5 0 0 1 0 10c-2 0-3-1-6-5Z'}/>
     </svg></button>

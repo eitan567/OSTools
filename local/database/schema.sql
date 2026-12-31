@@ -14,7 +14,8 @@ CREATE TABLE assets (
   metadataSource TEXT,
   exportName TEXT,
   alpha TEXT,
-  generated TEXT
+  generated TEXT,
+  generatedAt INTEGER
 );
 
 CREATE TABLE workspace (
