@@ -1,4 +1,4 @@
-import {tr} from './language'
+import {tr,say} from './language'
 import {useState,useEffect,type ComponentType} from 'react'
 import {types} from './product-types.mjs'
 type Shop={name:string,id:string,currency:string}
@@ -42,10 +42,10 @@ export function ProductStudio({rows,request,lock,Choice}:Props){
  <fieldset disabled={busy||!!pending}>
  <section><strong>{rows.length} {tr("designs ·")} {rows.filter(r=>r.alpha).length} {tr("transparent")}</strong>
  <Choice label="Product format" options={types} value={type} change={s=>{format(s);show(null)}}/>
- <small>{({'Image set':'Original proportions','Clip art':'Requires transparent PNGs',Stickers:'Requires transparent PNGs','Digital paper':'Square','Wall art':'4 × 5','Greeting cards':'5 × 7','Phone wallpapers':'9 × 16','Desktop wallpapers':'16 × 9','Printable bookmarks':'1 × 3','Coloring pages':'17 × 22'} as Record<string,string>)[type]} {tr("· Fixed ratios crop from the center. Supply finished artwork.")}</small>
+ <small>{tr(({'Image set':'Original proportions','Clip art':'Requires transparent PNGs',Stickers:'Requires transparent PNGs','Digital paper':'Square','Wall art':'4 × 5','Greeting cards':'5 × 7','Phone wallpapers':'9 × 16','Desktop wallpapers':'16 × 9','Printable bookmarks':'1 × 3','Coloring pages':'17 × 22'} as Record<string,string>)[type])} {tr("· Fixed ratios crop from the center. Supply finished artwork.")}</small>
  <Choice label="Mockup" options={['Gallery','Frame','Card']} value={scene} change={s=>{style(s);show(null)}}/>
- {preview?<><img src={'data:image/jpeg;base64,'+preview.image} alt="Product mockup"/>
- {rows.length>1&&<small>{!preview.native?'Similarity tool unavailable':preview.pairs.length?'Review similar items by position: '+preview.pairs.map(p=>p.join(' & ')).join(', '):'No close matches detected'}</small>}</>:<div className="coverHint">{tr("Preview")} {scene==='Gallery'?'up to nine designs':'the first design'}</div>}
+ {preview?<><img src={'data:image/jpeg;base64,'+preview.image} alt={tr("Product mockup")}/>
+ {rows.length>1&&<small>{!preview.native?tr('Similarity tool unavailable'):preview.pairs.length?<>{tr('Review similar items by position')}: <bdi dir="ltr">{preview.pairs.map(p=>p.join(' & ')).join(', ')}</bdi></>:tr('No close matches detected')}</small>}</>:<div className="coverHint">{tr("Preview")} {tr(scene==='Gallery'?'up to nine designs':'the first design')}</div>}
  <button onClick={()=>perform('productPreview')}>{tr("Render mockup & check similarity")}</button>
  </section>
  <section>
@@ -58,8 +58,8 @@ export function ProductStudio({rows,request,lock,Choice}:Props){
  <small>{tr("Save Etsy API details in Settings. Authorize each seller account separately.")}</small>
  {stores.map(s=><button key={s.id} aria-pressed={selected===s.id} onClick={()=>select(s.id)}>{s.name} · {s.currency}</button>)}
  {auth?<><a href={auth} target="_blank" rel="noreferrer">{tr("Authorize on Etsy ↗")}</a>
- <input readOnly aria-label="Authorization link to copy" value={auth} onFocus={e=>e.target.select()}/>
- <input type="password" placeholder="Paste full redirected URL" value={callback} onChange={e=>redirect(e.target.value)}/>
+ <input readOnly aria-label={tr("Authorization link to copy")} value={auth} onFocus={e=>e.target.select()}/>
+ <input type="password" placeholder={tr("Paste full redirected URL")} value={callback} onChange={e=>redirect(e.target.value)}/>
  <button disabled={!callback} onClick={()=>perform('finishEtsy')}>{tr("Finish connection")}</button>
  <button onClick={()=>{url('');redirect('')}}>{tr("Cancel")}</button></>:<button onClick={()=>perform('connectEtsy')}>{tr("Connect another shop")}</button>}
  {shop&&<><label>{tr("Price in")} {shop.currency}<input inputMode="decimal" value={price} onChange={e=>cost(e.target.value)}/></label>
@@ -67,7 +67,7 @@ export function ProductStudio({rows,request,lock,Choice}:Props){
  <button disabled={!price||!taxonomy||!title.trim()} onClick={()=>confirm('etsyDraft')}>{tr("Review draft for")} {shop.name}</button>
  <button onClick={()=>confirm('removeShop')}>{tr("Disconnect")} {shop.name}</button></>}
  </details></section></fieldset>
- <div role="status">{busy?'Working…':message}
- {pending&&shop&&<><p>{pending==='removeShop'?'Disconnect this shop locally?':'Upload “'+title+'” ('+rows.length+' designs and a mockup) as an unpublished draft for '+price+' '+shop.currency+'?'}</p>
- <strong>{shop.name} · #{shop.id} </strong><button onClick={()=>confirm('')}>{tr("Cancel")}</button> <button className="primary" onClick={()=>perform(pending)}>{pending==='removeShop'?'Disconnect':'Upload draft'}</button></>}</div></div>
+ <div role="status">{busy?tr('Working…'):say(message)}
+ {pending&&shop&&<><p>{pending==='removeShop'?tr('Disconnect this shop locally?'):<>{tr('Upload this product as an unpublished draft?')} <bdi>“{title}”</bdi> · {rows.length} {tr('designs and a mockup')} · <bdi dir="ltr">{price} {shop.currency}</bdi></>}</p>
+ <strong>{shop.name} · #{shop.id} </strong><button onClick={()=>confirm('')}>{tr("Cancel")}</button> <button className="primary" onClick={()=>perform(pending)}>{tr(pending==='removeShop'?'Disconnect':'Upload draft')}</button></>}</div></div>
 }

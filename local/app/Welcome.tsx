@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {tr} from './language'
+import {tr,say} from './language'
 import {upcoming} from './seasons.mjs'
 
 type Call=(body:object)=>Promise<Response>
@@ -46,7 +46,7 @@ export function Welcome({locked,call,wizard,create,models,etsy,writer,model,read
  {!stats&&!error&&<p>{tr('Loading shop…')}</p>}
  {stats&&<><div className="metrics">{([['Active listings',stats.listings],['Sales',stats.sales],['Shop favorites',stats.favorites],['Reviews',stats.reviews]] as const).map(([k,v])=><div key={k}><strong>{v??'—'}</strong><small>{tr(k)}</small></div>)}</div>
  <p>{tr('Rating')} {stats.rating??'—'} ★ {stats.vacation&&tr('Vacation mode')}</p></>}</>}
- {error&&<p role="alert">{error}</p>}
+ {error&&<p role="alert">{say(error)}</p>}
  <a target="_blank" rel="noreferrer" href="https://www.etsy.com/messages">{tr('Open Etsy inbox')} ↗</a>
  <small>{tr('Messages open in the Etsy account signed in to your browser.')}</small>
  </div>
@@ -58,7 +58,7 @@ export function Welcome({locked,call,wizard,create,models,etsy,writer,model,read
  <div className="researchRow"><input dir="auto" aria-label={tr('Research topic')} maxLength={400} value={topic} disabled={searching} onChange={e=>{change(e.target.value);setResearch(null)}}/>
  {canResearch?<button disabled={searching||!topic.trim()} onClick={search}>{searching?tr('Searching…'):tr('Research on the web')}</button>:<button disabled={locked} onClick={models}>{tr('Configure models')}</button>}</div>
  <small>{canResearch?writer+' · '+tr('Search may use credits. Results are suggestions, not sales figures.'):tr('Web research requires a Google or OpenAI model.')}</small>
- {issue&&<p role="alert">{issue}</p>}
+ {issue&&<p role="alert">{say(issue)}</p>}
  {research&&<div dir="auto"><p>{research.summary}</p>{research.sources.map((r,i)=><a target="_blank" rel="noreferrer" key={i} href={r.url}>{r.title} ↗ </a>)}<button onClick={()=>create(research.summary)}>{tr('Use research for prompts')}</button></div>}</div>
  <div className="dashLead"><label><input type="checkbox" checked={settings.showWelcome!=='off'} disabled={saving} onChange={e=>{save(true);persist({showWelcome:e.target.checked?'on':'off'}).catch(e=>warn(e.message)).finally(()=>save(false))}}/>{tr('Show at startup')}</label><button onClick={close}>{tr('Continue to library')}</button></div>
  </div>

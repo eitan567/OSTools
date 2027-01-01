@@ -451,8 +451,9 @@ html[dir=rtl] .desk .foot .msg{direction:rtl}
 .desk .panView button.actual{cursor:zoom-out}
 .desk .panView button.actual:active{cursor:grabbing}
 .desk .panView img{display:block;pointer-events:none;max-width:none;max-height:none}
-.desk .trailArrow{direction:ltr;unicode-bidi:isolate}
-html[dir=rtl] .desk :is(.trailArrow,.steps button){transform:scaleX(-1)}
+.trailArrow{direction:ltr;unicode-bidi:isolate;display:inline-block}
+html[dir=rtl] .desk .composer textarea[dir=auto]:placeholder-shown{direction:rtl}
+html[dir=rtl] :is(.trailArrow,.desk .steps button){transform:scaleX(-1)}
 html[dir=rtl] .desk :is(.assetText>small,.source button,.canvas>div bdi,td:nth-child(5),.summary bdi,.imageScale,kbd){direction:ltr;text-align:left;unicode-bidi:isolate}
 
 html[dir=rtl] .shell textarea[dir=auto]{unicode-bidi:plaintext;text-align:start}
@@ -544,8 +545,8 @@ html[dir=rtl] .desk .foot{direction:rtl;padding-left:0;padding-right:10px}
 html[dir=rtl] .desk .foot :is(.msg,.recentBatch){text-align:right}
 html[dir=rtl] .desk .foot .aboutBadge{direction:ltr;border-left:0;border-right:1px solid #ffffff36}
 
-/* Preserve technical text order independently of workspace language. */
-.desk .job,.desk .logLines,.desk .taskList>p{direction:ltr;text-align:left;unicode-bidi:isolate;overflow-wrap:anywhere}
+/* Technical values keep their own direction through bdi and dir=auto. */
+.desk .job,.desk .logLines,.desk .taskList>p{text-align:start;unicode-bidi:isolate;overflow-wrap:anywhere}
 .desk .output .panelTitle .tool{margin:0;margin-inline-start:auto}
 .desk .queueActions small{margin:0;margin-inline-end:auto}
 .desk .queueActions{justify-content:flex-start;text-align:start}
@@ -560,7 +561,7 @@ html[dir=rtl] .desk .foot .aboutBadge{direction:ltr;border-left:0;border-right:1
 .desk .jobNow progress{width:12%;height:7px;accent-color:#8ed0ff}
 .desk .jobNotice small{margin:0;color:#c6e0fc}
 .desk .jobNotice .jobNow strong,.desk .jobNotice .jobNow progress{flex:none}
-.desk .jobNotice .jobNow bdi:first-of-type{flex:1;min-width:0;text-align:left}
+.desk .jobNotice .jobNow bdi:first-of-type{flex:1;min-width:0;text-align:start}
 @container(max-width:1050px){.desk .jobNotice small{display:none}}
 @container(max-width:580px){.desk .jobNotice>button:last-child,.desk .jobNow progress{display:none}}
 @container(max-width:390px){.desk .jobNow bdi:first-of-type{display:none}}

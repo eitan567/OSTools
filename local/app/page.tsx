@@ -1,6 +1,6 @@
 'use client'
 import {FlowConnect,runFlow} from './FlowConnect'
-import {tr} from './language'
+import {tr,say} from './language'
 import {Hints} from './Hints'
 import {creationGroup} from './creation-dates.mjs'
 import './workbench.css'
@@ -38,7 +38,7 @@ function About({edition}:{edition:string}){
     <div><strong>OSTools</strong><small>{tr("Image workspace")}</small></div></div>
     <p>{tr("Organize images, edit metadata and prepare upload packages.")}</p>
     <dl>
-     <div><dt>{tr("Edition")}</dt><dd>{edition==='Web'?'Web':'Desktop · '+edition}</dd></div>
+     <div><dt>{tr("Edition")}</dt><dd>{edition==='Web'?'Web':tr('Desktop')+' · '+edition}</dd></div>
      <div><dt>{tr("Version")}</dt><dd>{version}</dd></div>
      <div><dt>{tr("Storage")}</dt><dd>{tr("Local SQLite")}</dd></div>
     </dl>
@@ -49,6 +49,11 @@ function About({edition}:{edition:string}){
 }
 
 function Brand(){return <strong className="brand"><i/>OSTools</strong>}
+// The saved language is encrypted with the workspace. This cookie only carries it to the sign-in screen.
+function showLanguage(he:boolean){
+ document.documentElement.lang=he?'he':'en'
+ document.documentElement.dir=he?'rtl':'ltr'
+}
 const displayModel=(v:string)=>v==='CLI default'||v==='image-generator'?tr('Automatic · provider default'):v==='nano-banana-3'?'Nano Banana 3':v==='nano-banana-2.1'?'Nano Banana 2.1':v==='nano-banana-2-lite'?'Nano Banana 2 Lite':v
 function Choice({value,options,change,label,names={}}:{names?:Settings,value:string,options:string[],change:(s:string)=>void,label:string}){
  const [open,toggle]=useState(false)
@@ -102,8 +107,9 @@ export default function Page(){
  function apply(data:{settings:Settings,configured:string[]}){
   const next={...data.settings}
   for(const [k,v] of Object.entries(defaults))if(!next[k])next[k]=v
-  document.documentElement.lang=next.language==='he'?'he':'en'
-  document.documentElement.dir=next.language==='he'?'rtl':'ltr'
+  const he=next.language==='he'
+  showLanguage(he)
+  document.cookie='ost_language='+(he?'he':'en')+'; Path=/; Max-Age=31536000; SameSite=Strict'
   update(next);configure(data.configured)
  }
  async function load(){
@@ -112,6 +118,7 @@ export default function Page(){
   setEdition(label)
   document.title='OSTools · '+label+' v'+version
   if(d.active)apply(d)
+  else showLanguage(/(^|; )ost_language=he(;|$)/.test(document.cookie))
   set(d.active?'active':d.exists?'login':'create')
  }
  useEffect(()=>{load().catch(()=>{set('login');warn('Unable to connect. Reload to retry.')})},[])
@@ -126,12 +133,12 @@ export default function Page(){
   save(true);warn('')
   try{await session({action:state,password});await load()}catch(e){warn((e as Error).message)}finally{save(false)}
  }}>
- <Brand/><h1>{state==='loading'?'Opening workspace…':create?'Create your password':'Welcome back'}</h1>
- {state!=='loading'&&<><p>{create?'Set a local password for this workspace. Keep it safe. There is no email recovery.':'Sign in to your local image library.'}</p>
- <label>{tr("Password")}<input name="password" type="password" placeholder={create?'At least 10 characters':'Enter password'} autoComplete={create?'new-password':'current-password'}/></label>
+ <Brand/><h1>{tr(state==='loading'?'Opening workspace…':create?'Create your password':'Welcome back')}</h1>
+ {state!=='loading'&&<><p>{tr(create?'Set a local password for this workspace. Keep it safe. There is no email recovery.':'Sign in to your local image library.')}</p>
+ <label>{tr("Password")}<input name="password" type="password" placeholder={tr(create?'At least 10 characters':'Enter password')} autoComplete={create?'new-password':'current-password'}/></label>
  {create&&<label>{tr("Confirm password")}<input name="repeat" type="password" autoComplete="new-password"/></label>}
- <button className="primary" disabled={saving}>{create?'Create workspace password':'Sign in'} →</button></>}
- <p role="alert">{error}</p>{state!=='loading'&&<About edition={edition}/>}</form></main>
+ <button className="primary" disabled={saving}>{tr(create?'Create workspace password':'Sign in')} <span className="trailArrow" aria-hidden>→</span></button></>}
+ <p role="alert">{say(error)}</p>{state!=='loading'&&<About edition={edition}/>}</form></main>
 }
 type PlanItem={topic:string,reason:string,text:string}
 function studioOptions(settings:Settings){
@@ -148,14 +155,14 @@ function useCatalog(provider:string,enabled:boolean,version=0,role='vision'){
   setInfo(tr('Loading models…'))
   request({action:'catalog',provider,role}).then(r=>r.json()).then((ids:string[])=>{
    if(live){setList(ids);setInfo(provider==='Fal'?tr('Compatible fal.ai catalog · generation access not tested'):tr('Provider catalog')+' · '+ids.length+' '+tr('models · access may vary'))}
-  }).catch(e=>{if(live)setInfo(e.message)})
+  }).catch(e=>{if(live)setInfo(say(e.message))})
   return ()=>{live=false}
  },[provider,enabled,version,role])
  return {list,info}
 }
 function Preferences({value:v,update,side,source,image}:{source:string,image:string,side?:"left"|"right",value:Options,update:(v:Options)=>void}){
  const pick=(k:keyof Options,label:string,options:string[])=><div>{tr(label)}<Choice value={source==='Flow'&&k==='resolution'&&!options.includes(String(v[k]))?'1K':String(v[k])} label={label} options={options} change={x=>update({...v,[k]:x,...(k==='generator'?{imageModel:'Auto'}:{})})}/></div>
- const text=(k:keyof Options,label:string,example:string)=><label>{tr(label)}<input maxLength={400} value={String(v[k])} placeholder={example} onChange={e=>update({...v,[k]:e.target.value})}/></label>
+ const text=(k:keyof Options,label:string,example:string)=><label>{tr(label)}<input maxLength={400} value={String(v[k])} placeholder={tr(example)} onChange={e=>update({...v,[k]:e.target.value})}/></label>
  const toggle=(k:keyof Options,label:string)=><label><input type="checkbox" checked={!!v[k]} onChange={e=>update({...v,[k]:e.target.checked})}/> {tr(label)}</label>
  const {ratios,sizes,promptOnly}=outputOptions(source,image)
  const dimensions=<><div className="pair">{pick('ratio','Aspect ratio',ratios)}{pick('resolution','Resolution',sizes)}</div>
@@ -262,7 +269,7 @@ function AssignmentPicker({id,s,rows,current,keysSet,version,cliModels,store,ena
  {id==='Antigravity CLI'&&!valid.includes('vision')&&<small>{tr('Enable Image recognition in Connection permissions.')}</small>}
  {cli&&role!=='image'&&<div className="modelProbe">
  <button disabled={probe.running||!row.model||!permitted(s,id,role)} onClick={test}>{tr('Test selected task')}</button>
- <small role="status">{probe.key===candidate?tr(probe.message):tr(role==='vision'?'Recognition sends a reduced preview. Test uses a synthetic image.':'Test uses sample text and may consume quota.')}</small>
+ <small role="status">{probe.key===candidate?say(probe.message):tr(role==='vision'?'Recognition sends a reduced preview. Test uses a synthetic image.':'Test uses sample text and may consume quota.')}</small>
  </div>}
  {cli&&['CLI default','image-generator'].includes(row.model)&&<small>{tr('The CLI chooses the model. The active model is not reported.')}</small>}
  {cli&&role==='image'&&<small>{tr('The selected CLI model controls the built-in image tool. The image engine and quota are managed by the provider.')}</small>}
@@ -435,7 +442,7 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
    warn('')
   }catch{warn('Choose a valid Google service account JSON key.')}
  }}/>
- <small>{s[credential]?'Key selected':keysSet.includes(credential)?'Key configured':'Encrypted locally when saved'}</small></label>:field(credential,focus==='Vertex'?'Access token':'API key',true)}
+ <small>{tr(s[credential]?'Key selected':keysSet.includes(credential)?'Key configured':'Encrypted locally when saved')}</small></label>:field(credential,focus==='Vertex'?'Access token':'API key',true)}
 
  <button disabled={!browserAuth&&!s[credential]&&!keysSet.includes(credential)} onClick={saveConnections}>{tr("Save all & refresh")}</button>
  {browserAuth&&<button disabled={!s.GOOGLE_CLOUD_PROJECT} onClick={()=>testModel(true)}>{tr('Sign in with Google')}</button>}
@@ -446,13 +453,13 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  active={[current[2].model?s.provider:'',current[1].model?current[1].id:'',current[0].model?current[0].id:'',studioOptions(s).autoScale?'Vertex':'',current[3].model?current[3].id:'']} model={current[0].id===focus?current[0].model:''}/>
  <AssignmentPicker key={focus+JSON.stringify(editingRow)} editing={editingRow} beginEdit={r=>{if(r)openProvider(r.id);setEditingRow(r)}} id={focus} s={s} rows={shelf.rows} current={current} keysSet={keysSet} version={version} cliModels={cliModels}
  store={r=>{if(editingRow)return reviseRow(editingRow,r);saveShelf([...shelf.rows,r]);notify('')}} enable={selectRow} remove={r=>reviseRow(r,null)}/>
- <small role="status" dir="ltr">{message}</small>
+ <small role="status" dir="auto">{say(message)}</small>
  {focus===s.provider&&current[2].model&&<details className="verify"><summary>{tr('Recognition settings and test')}</summary>
  {choice('size','Preview long edge (px)',['640','1024','1536'])}
   <div className="testPanel">
- <strong aria-live="polite" data-result={busy||dirty||!check?'unknown':check.ok?'pass':'fail'}>{connecting?'Finish Google sign-in in your browser…':busy?tr('Testing…'):missing.length?'Missing '+missing.join(', '):dirty?tr('Changes not tested'):check?.message||tr('Not tested in this session')}</strong>
+ <strong aria-live="polite" data-result={busy||dirty||!check?'unknown':check.ok?'pass':'fail'}>{connecting?tr('Finish Google sign-in in your browser…'):busy?tr('Testing…'):missing.length?tr('Missing')+' '+missing.map(m=>tr(String(m))).join(', '):dirty?tr('Changes not tested'):say(check?.message||'Not tested in this session')}</strong>
  {s.provider==='Vertex'&&<small>{tr("Model availability depends on your project and location. You can also type a model ID. For a Vertex Express API key choose Vertex AI Express.")}</small>}
- {browserAuth&&<small>{signedIn?'Google sign-in completed. Test the model separately.':'Sign-in saves settings and opens Google. No model call is made.'}</small>}
+ {browserAuth&&<small>{tr(signedIn?'Google sign-in completed. Test the model separately.':'Sign-in saves settings and opens Google. No model call is made.')}</small>}
  <small>{tr("Testing sends one synthetic 128 × 128 image. Usage beyond eligible credits may be billed. No library files are sent.")}</small>
 
  <button disabled={busy||!!missing.length} onClick={()=>testModel()}>{tr("Save & test connection")}</button>
@@ -465,7 +472,7 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  {field('SFTP_DIR','Remote folder')}{field('SFTP_FINGERPRINT','Host fingerprint (SHA256:…)')}
  <p>{tr("Verify the fingerprint with your server operator. Private keys can be configured in .env.local.")}</p>
  </>}</fieldset>
- <div role="alert">{err}</div><footer><button disabled={busy} onClick={close}>{tr("Cancel")}</button><button className="primary" disabled={busy} onClick={async()=>{
+ <div role="alert">{say(err)}</div><footer><button disabled={busy} onClick={close}>{tr("Cancel")}</button><button className="primary" disabled={busy} onClick={async()=>{
  wait(true);try{await persist(s);if(dirty)reportCheck(null);close()}catch(e){warn((e as Error).message)}finally{wait(false)}
  }}>{tr("Save settings")}</button></footer></Modal>
 }
@@ -539,18 +546,18 @@ function TagEditor({row,rows,draft,change,save,close,regenerate,busy}:{
  <small>{tr("Click a tag to edit it. Use × to remove it. Press Enter or comma to add.")}</small>
  <div className="tagList">{tags.map((tag,i)=><div key={i} className={index===i?'activeTag':''}>
  <button disabled={busy} onClick={()=>{edit(i);type(tag);warn('');highlight(-1);ref.current?.focus();ref.current?.select()}}>{tag}</button>
- <button disabled={busy} aria-label={'Remove '+tag} onClick={()=>{change(tags.filter((_,n)=>n!==i).join(', '));reset()}}>×</button></div>)}</div>
- <div className="tagAdd"><input autoFocus aria-label="Keyword" ref={ref} value={input} placeholder="Add or paste keywords" disabled={busy} onChange={e=>{type(e.target.value);highlight(-1);warn('')}} onKeyDown={e=>{
+ <button disabled={busy} aria-label={say('Remove '+tag)} onClick={()=>{change(tags.filter((_,n)=>n!==i).join(', '));reset()}}>×</button></div>)}</div>
+ <div className="tagAdd"><input autoFocus aria-label={tr("Keyword")} ref={ref} value={input} placeholder={tr("Add or paste keywords")} disabled={busy} onChange={e=>{type(e.target.value);highlight(-1);warn('')}} onKeyDown={e=>{
   if(e.nativeEvent.isComposing)return
   if(e.key==='Escape'&&(index>=0||input)){e.stopPropagation();e.preventDefault();reset()}
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();highlight(Math.max(-1,Math.min(suggestions.length-1,active+(e.key==='ArrowDown'?1:-1))))}
   if(e.key==='Enter'||e.key===','){e.preventDefault();commit(suggestions[active]||input)}
  }}/>
- <button disabled={busy} onClick={()=>commit(input)}>{index<0?'Add':'Update'}</button>
+ <button disabled={busy} onClick={()=>commit(input)}>{tr(index<0?'Add':'Update')}</button>
  {index>=0&&<button disabled={busy} onClick={reset}>{tr("Undo")}</button>}</div>
  {suggestions.length>0&&<div className="suggestions">{suggestions.map((s,i)=><button key={s} aria-pressed={i===active} disabled={busy} onClick={()=>commit(s)}>{s}</button>)}</div>}
  {draft.suggested&&<small>{tr("Previous ·")} {row.keywords}</small>}
- <div role="alert">{error||draft.error}</div>
+ <div role="alert">{say(error||draft.error||"")}</div>
  <footer><button disabled={busy||!!input.trim()} onClick={regenerate}>{tr("↻ Regenerate")}</button>
  <button disabled={busy} onClick={close}>{tr("Cancel")}</button><button disabled={busy} className="primary" onClick={()=>commit(input,true)}>{tr("Save")}</button></footer>
  </Modal>
@@ -587,7 +594,7 @@ const tools={
 function Glyph({k}:{k:keyof typeof tools}){return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={tools[k]}/></svg>}
 type LibraryAction={icon:keyof typeof tools,label:string,hint?:string,run:()=>void,disabled:boolean}
 function actionButton({icon,label,hint,run,disabled}:LibraryAction){
- return <button key={label} aria-label={label} data-tip={tr(hint||label)} disabled={disabled} onClick={run}><Glyph k={icon}/><span>{tr(label)}</span></button>
+ return <button key={label} aria-label={say(label)} data-tip={tr(hint||label)} disabled={disabled} onClick={run}><Glyph k={icon}/><span>{say(label)}</span></button>
 }
 function ActionMenu({exports=false,items}:{exports?:boolean,items:LibraryAction[]}){
  const id=exports?'library-export':'library-more'
@@ -609,9 +616,9 @@ function ActionMenu({exports=false,items}:{exports?:boolean,items:LibraryAction[
   return ()=>{observer.disconnect();window.removeEventListener('resize',position)}
  },[])
  return <div className={exports?'exportActions':'moreActions'}>
- <button ref={trigger} popoverTarget={id} className={exports?'primary':''} aria-label={label} data-tip={tr(exports?(items.every(a=>a.disabled)?'Select ready images to export':'Export options'):label)} disabled={exports&&items.every(a=>a.disabled)}>
+ <button ref={trigger} popoverTarget={id} className={exports?'primary':''} aria-label={tr(label)} data-tip={tr(exports?(items.every(a=>a.disabled)?'Select ready images to export':'Export options'):label)} disabled={exports&&items.every(a=>a.disabled)}>
  <Glyph k={exports?'export':'more'}/>{exports&&<><span>{tr("Export")}</span><Glyph k="chevron"/></>}</button>
- <div ref={panel} id={id} popover="auto" className="actionList" aria-label={label} onToggle={position}
+ <div ref={panel} id={id} popover="auto" className="actionList" aria-label={tr(label)} onToggle={position}
  onKeyDown={e=>{
   if(!['ArrowDown','ArrowUp'].includes(e.key))return
   e.preventDefault()
@@ -630,7 +637,7 @@ function columnLayout(rows:Row[],compact:boolean,status:(r:Row)=>string){
  let filename=95,category=100,title=130,keywords=125,state=60,dimensions=78
  for(const row of rows.slice(0,120)){
   filename=Math.max(filename,width(row.exportName||row.original||row.name)+12)
-  category=Math.max(category,width(categoryName(row.category))+40)
+  category=Math.max(category,width(tr(categoryName(row.category)))+40)
   title=Math.max(title,width(row.title||'')/2+48)
   keywords=Math.max(keywords,width(row.keywords||'')/2+48)
   state=Math.max(state,width(tr(status(row)))+22)
@@ -685,11 +692,11 @@ function ImageCanvas({row,label}:{row:Row,label:string}){
   return ()=>el.removeEventListener('wheel',wheel)
  })
  return <section className="imageViewport">
- <div className="imageScale"><button onClick={()=>resize(0)}>{tr('Fit')}</button><button onClick={()=>step(-1)} aria-label="Zoom out" data-tip={tr("Zoom out")}>−</button>
+ <div className="imageScale"><button onClick={()=>resize(0)}>{tr('Fit')}</button><button onClick={()=>step(-1)} aria-label={tr("Zoom out")} data-tip={tr("Zoom out")}>−</button>
  <button onClick={()=>resize(1)} data-tip={tr("Actual size")}>{zoom?Math.round(zoom*100)+'%':'1:1'}</button>
- <button onClick={()=>step(1)} aria-label="Zoom in" data-tip={tr("Zoom in")}>+</button></div>
+ <button onClick={()=>step(1)} aria-label={tr("Zoom in")} data-tip={tr("Zoom in")}>+</button></div>
  <div className="panView" ref={viewport} dir="ltr" onKeyDown={e=>{if(e.key==='Escape')resize(0)}}>
- <button data-tip={tr('Click to zoom. Drag when enlarged.')} aria-label={zoom?'Fit image':'Zoom image'} className={zoom?'actual':'fit'}
+ <button data-tip={tr('Click to zoom. Drag when enlarged.')} aria-label={tr(zoom?'Fit image':'Zoom image')} className={zoom?'actual':'fit'}
  style={zoom?{width:row.width*zoom,height:row.height*zoom}:{width:'min(100%, '+row.width+'px, '+(row.width/row.height*100)+'cqh)',aspectRatio:row.width+'/'+row.height}}
  onPointerDown={e=>{const el=viewport.current!;drag.current={x:e.clientX,y:e.clientY,left:el.scrollLeft,top:el.scrollTop,moved:false};e.currentTarget.setPointerCapture(e.pointerId)}}
  onPointerMove={e=>{const d=drag.current;if(!d||!e.buttons||!zoom)return
@@ -727,7 +734,7 @@ function Creations({rows,open,create,language}:{rows:Row[],open:(row:Row)=>void,
   const label=row.exportName||row.original||row.name
   const date=row.generatedAt||row.fileTime
   const info=[label,row.title,date&&((row.generatedAt?'':tr('Estimated')+' · ')+format.format(date)),
-   row.width+' × '+row.height+' px · '+(row.width*row.height/1e6).toFixed(2)+' MP',row.category&&categoryName(row.category),row.keywords].filter(Boolean).join('\n')
+   row.width+' × '+row.height+' px · '+(row.width*row.height/1e6).toFixed(2)+' MP',row.category&&tr(categoryName(row.category)),row.keywords].filter(Boolean).join('\n')
   return <div className="creationTile" key={row.id}>
    <button className="openCreation" aria-label={tr('Open image')+' · '+label} onClick={()=>open(row)}><img loading="lazy" alt={label} src={preview(row.id)}/></button>
    <button className="creationInfo" aria-label={tr('Image details')+' · '+label} data-tip={info}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v2"/></svg></button>
@@ -1041,19 +1048,19 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  }
  const [inPanel,editPanel]=useState(false)
  function cell(row:Row,field:Field,inDialog=false,panel=false){
-  const text=field==='category'?categoryName(row.category):row[field]||'Add '+field
-  const refreshButton=<button className="regen" data-tip={tr("Regenerate this field with AI")} disabled={busy} aria-label={'Regenerate '+field} onClick={()=>{editPanel(panel);begin(row,field,true)}}>↻</button>
+  const text=field==='category'?tr(categoryName(row.category)):row[field]||say('Add '+field)
+  const refreshButton=<button className="regen" data-tip={tr("Regenerate this field with AI")} disabled={busy} aria-label={say('Regenerate '+field)} onClick={()=>{editPanel(panel);begin(row,field,true)}}>↻</button>
   if(field==='keywords'||!draft||draft.id!==row.id||draft.field!==field||!!detail!==inDialog||(!inDialog&&inPanel!==panel))
-   return <div className="meta"><button className="value" disabled={busy} aria-label={'Edit '+field+' · '+text} onClick={()=>{editPanel(panel);begin(row,field)}}>{field==='keywords'?<TagPreview key={text} text={row.keywords||''}/>:text}</button>{refreshButton}</div>
+   return <div className="meta"><button className="value" disabled={busy} aria-label={say('Edit '+field)+' · '+text} onClick={()=>{editPanel(panel);begin(row,field)}}>{field==='keywords'?<TagPreview key={text} text={row.keywords||''}/>:text}</button>{refreshButton}</div>
   return <div className="editor" onKeyDown={e=>{
    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!busy)changeDraft(null)}
    if(e.key==='Enter'&&e.target instanceof HTMLTextAreaElement&&!e.nativeEvent.isComposing){e.preventDefault();saveField(row)}
   }}>
-   <small>{draft.suggested?'AI suggestion · review before saving':field}</small>
+   <small>{tr(draft.suggested?'AI suggestion · review before saving':field)}</small>
    {field==='category'?<Choice label="Category" options={categories} value={categoryName(Number(draft.text))} change={v=>changeDraft({...draft,text:String(categories.indexOf(v)+1),error:''})}/>:
-   <textarea autoFocus aria-label={field} disabled={busy} rows={3} value={draft.text} onChange={e=>changeDraft({...draft,text:e.target.value,error:''})}/>}
+   <textarea autoFocus aria-label={tr(field)} disabled={busy} rows={3} value={draft.text} onChange={e=>changeDraft({...draft,text:e.target.value,error:''})}/>}
    {draft.suggested&&<small>{tr("Previous ·")} {text}</small>}
-   {draft.error&&<div role="alert">{draft.error}</div>}
+   {draft.error&&<div role="alert">{say(draft.error)}</div>}
    <div className="editActions"><button disabled={busy} className="primary" onClick={()=>saveField(row)}>{tr("Save")}</button><button disabled={busy} onClick={()=>changeDraft(null)}>{tr("Cancel")}</button>{refreshButton}</div>
    {sending&&<small>{tr("Generating…")}</small>}
   </div>
@@ -1068,7 +1075,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
   // Only the layout surface itself opens details. Child controls keep their own actions.
   if(target instanceof Element&&target.matches('tr,td,article,.assetText,.assetState,.assetInfo'))inspect(row)
  }
- const picture=(r:Row)=><button className="picture" data-tip={tr("Open in a zoomable tab")} aria-label={'Preview '+r.name} onClick={e=>{e.stopPropagation();openFile(r)}}><img loading="lazy" alt="" src={preview(r.id)}/></button>
+ const picture=(r:Row)=><button className="picture" data-tip={tr("Open in a zoomable tab")} aria-label={say('Preview '+r.name)} onClick={e=>{e.stopPropagation();openFile(r)}}><img loading="lazy" alt="" src={preview(r.id)}/></button>
  const [lastIds,last]=useState<string[]>([])
  const [batchSize,setBatchSize]=useState(0)
  const [made,setMade]=useState(0)
@@ -1225,13 +1232,13 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <span>{omissions} {autoZip&&tr('ZIP export requires all images to be ready.')}</span>
  <button disabled={busy||!!queue.count} onClick={()=>edit('AI models')}>{tr('AI models')}</button>
  </div>}
- <div className="composeActions"><button data-tip={tr('Plan prompts for review before generating images')} disabled={busy||!validCount||!canPlan} onClick={previewPlan}>{planning?'Planning…':prompts.length?'Suggest new prompts':tr('Preview prompts')}</button>
+ <div className="composeActions"><button data-tip={tr('Plan prompts for review before generating images')} disabled={busy||!validCount||!canPlan} onClick={previewPlan}>{tr(planning?'Planning…':prompts.length?'Suggest new prompts':'Preview prompts')}</button>
  <button data-tip={tr('Start the batch with the selected generator. Usage charges may apply.')} className="primary" disabled={busy||planning||!canCreate} onClick={createBatch}>{generator==='Flow'&&!automaticFlow?tr('Prepare for Flow'):needsPlan?tr('Plan & create'):tr('Create')} {total} {tr(total===1?'image':'images')}</button></div>
  {prompts.map((p,i)=><label key={i}>{i+1}. {p.topic}<small>{p.reason}</small><textarea dir="ltr" rows={3} maxLength={4000} value={p.text} onChange={e=>setPrompts(prompts.map((q,j)=>i===j?{...q,text:e.target.value}:q))}/></label>)}
- {problem&&<div role="alert">{problem}</div>}
+ {problem&&<div role="alert">{say(problem)}</div>}
 
  <div className="summary"><strong>{ideas} × {variants} = {total} {tr("images")}</strong>
- <small>{tr("Prompts ·")} <bdi dir="ltr">{writer} / {unassigned(settings,'plan')?tr('Choose model'):displayModel(writerModel)||tr('Choose model')}</bdi> {needsPlan?'· automatic':prompts.length?'· reviewed below':'· direct prompt'}</small>
+ <small>{tr("Prompts ·")} <bdi dir="ltr">{writer} / {unassigned(settings,'plan')?tr('Choose model'):displayModel(writerModel)||tr('Choose model')}</bdi> {tr(needsPlan?'· automatic':prompts.length?'· reviewed below':'· direct prompt')}</small>
  <small>{tr("Images ·")} <bdi dir="ltr">{generator==='Flow'?'Google Flow Browser':generator} / {unassigned(settings,'image')?tr('Choose model'):displayModel(imageModel)||tr('Choose model')}</bdi> · {generator==='OpenAI'?openSize(ratio,resolution):resolution}</small>
  {resolution==='8K'&&<small>{tr('8K uses more memory and may cost more.')}</small>}
  {dimensions.promptOnly&&<small>{tr('Requested in the prompt. Actual dimensions may differ.')}</small>}
@@ -1247,11 +1254,11 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  </fieldset>
  </div></div>:active?<div className="canvas"><ImageCanvas key={active.id} row={active} label={labelOf(active)}/><div>{selectBox(active)} {tr("Select for batch ·")} <bdi dir="ltr">{active.width} × {active.height}</bdi> {tr("px")} <button onClick={()=>inspect(active)}>{tr("Image details")}</button></div></div>:<>
  <section className={settings.density+(pages?" paged":"")}>
- <div className="bar libraryTools" role="group" aria-label="Library actions">
- <nav aria-label="Library view">{(['Table','Gallery','Cards'] as const).map((v,i)=><button key={v} data-tip={tr(v)} aria-label={tr(v)} aria-pressed={view===v} onClick={()=>switchTo(v)}><Glyph k={(['table','gallery','cards'] as const)[i]}/></button>)}</nav>
+ <div className="bar libraryTools" role="group" aria-label={tr("Library actions")}>
+ <nav aria-label={tr("Library view")}>{(['Table','Gallery','Cards'] as const).map((v,i)=><button key={v} data-tip={tr(v)} aria-label={tr(v)} aria-pressed={view===v} onClick={()=>switchTo(v)}><Glyph k={(['table','gallery','cards'] as const)[i]}/></button>)}</nav>
  {modes}
- <div className="selectionTools" role="group" aria-label="Selection">{selection.map(actionButton)}{!!selected.length&&<b>{selected.length}</b>}</div>
- <div className="processingTools" role="group" aria-label="Processing">{processing.map(actionButton)}</div>
+ <div className="selectionTools" role="group" aria-label={tr("Selection")}>{selection.map(actionButton)}{!!selected.length&&<b>{selected.length}</b>}</div>
+ <div className="processingTools" role="group" aria-label={tr("Processing")}>{processing.map(actionButton)}</div>
  <div className="productTools">{actionButton(etsy)}</div>
  <ActionMenu items={[...processing,etsy]}/>
  <ActionMenu exports items={[
@@ -1259,52 +1266,52 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
   {icon:'export',label:'SFTP + CSV',disabled:blocked,run:()=>processSelected('sftp')}
  ]}/>
  </div>
- {visible.length===0?null:view==='Table'?<div key={pageKey} ref={scroller} className="scroll"><table><thead><tr><th><input aria-label={pages?"Select page":"Select all results"} type="checkbox" checked={all} disabled={busy||!visible.length} onChange={()=>setSelected(all?selected.filter(id=>!scope.some(r=>r.id===id)):[...new Set([...selected,...scope.map(r=>r.id)])])}/></th>
+ {visible.length===0?null:view==='Table'?<div key={pageKey} ref={scroller} className="scroll"><table><thead><tr><th><input aria-label={tr(pages?"Select page":"Select all results")} type="checkbox" checked={all} disabled={busy||!visible.length} onChange={()=>setSelected(all?selected.filter(id=>!scope.some(r=>r.id===id)):[...new Set([...selected,...scope.map(r=>r.id)])])}/></th>
    {['Image','Filename','Status','Size','Title','Keywords','Category'].map(h=><th key={h}>{tr(h)}</th>)}</tr></thead>
    <tbody>{shown.map(r=><tr key={r.id} data-current={current?.id===r.id} onClick={e=>libraryClick(e,r)} className={selected.includes(r.id)?"picked":""}><td>{selectBox(r)}</td>
-   <td>{picture(r)}</td><td>{name(r)}</td><td><b data-ready={status(r)==='Ready'}>{tr(status(r))}</b><small>{r.issue||r.metadataSource?.toUpperCase()}</small></td>
+   <td>{picture(r)}</td><td>{name(r)}</td><td><b data-ready={status(r)==='Ready'}>{tr(status(r))}</b><small>{say(r.issue||r.metadataSource?.toUpperCase()||'')}</small></td>
    <td><span>{r.width}×{r.height}</span><small>{(r.width*r.height/1e6).toFixed(2)} MP</small></td><td>{cell(r,'title')}</td><td>{cell(r,'keywords')}</td><td>{cell(r,'category')}</td></tr>)}</tbody></table></div>
 :<div key={pageKey} ref={scroller} className={view}>{shown.map(r=><article key={r.id} data-current={current?.id===r.id} onClick={e=>libraryClick(e,r)} className={selected.includes(r.id)?'picked':''}>
  {picture(r)}
  <div className="assetText">
-  <div className="assetState">{selectBox(r)}<b data-ready={status(r)==='Ready'}>{tr(status(r))}</b><small>{r.metadataSource?.toUpperCase()}</small></div>
+  <div className="assetState">{selectBox(r)}<b data-ready={status(r)==='Ready'}>{tr(status(r))}</b><small>{tr(r.metadataSource?.toUpperCase()||'')}</small></div>
   <button className="filename" title={labelOf(r)} onClick={()=>openFile(r)}>{labelOf(r)}</button>
   {view==='Cards'&&r.title&&<div className="assetTitle" title={r.title}>{r.title}</div>}
   <div className="assetInfo"><span>{r.width} × {r.height}</span><span>{(r.width*r.height/1e6).toFixed(1)} MP</span></div>
-  <small>{categoryName(r.category)}</small>
-  {view==='Cards'&&<button className="assetTags" disabled={busy} aria-label={'Edit keywords for '+labelOf(r)} onClick={()=>begin(r,'keywords')}><TagPreview key={r.keywords} text={r.keywords||''}/></button>}
-  {r.issue&&<small className="assetIssue">{r.issue}</small>}
+  <small>{tr(categoryName(r.category))}</small>
+  {view==='Cards'&&<button className="assetTags" disabled={busy} aria-label={say('Edit keywords for '+labelOf(r))} onClick={()=>begin(r,'keywords')}><TagPreview key={r.keywords} text={r.keywords||''}/></button>}
+  {r.issue&&<small className="assetIssue">{say(r.issue)}</small>}
  </div>
  </article>)}</div>}
  {!!visible.length&&controls}
  {!visible.length&&<div className="welcome"><div className="art"><Glyph k="image"/></div>
- <h1>{rows.length?'No matching files':'Image workspace'}</h1>
- <p>{rows.length?'Try a different search or collection.':'Drop images, ZIP archives or CSV files here.'}</p>
+ <h1>{tr(rows.length?'No matching files':'Image workspace')}</h1>
+ <p>{tr(rows.length?'Try a different search or collection.':'Drop images, ZIP archives or CSV files here.')}</p>
  {rows.length?<button onClick={()=>library()}>{tr("Show all images")}</button>:<><button disabled={busy} onClick={()=>picker.current?.click()}><Glyph k="import"/>{tr("Import files")} <kbd>Ctrl O</kbd></button><button disabled={busy} onClick={launchStudio}><Glyph k="create"/>{tr("Create images")}</button><button disabled={busy||!!queue.count} onClick={()=>edit('AI models')}><Glyph k="settings"/>{tr("Configure models")}</button></>}</div>}
  </section></>}
  {output&&<div className="output"><div className="panelTitle">
  <button aria-pressed={panel==='jobs'} onClick={()=>selectPanel('jobs')}>{tr("Queue ·")} {queue.count}</button>
  <button aria-pressed={panel==='log'} onClick={()=>selectPanel('log')}>{tr("Output")}</button>
  {icon('close','Close output',()=>setOutput(false))}</div>
- {panel==='jobs'?<TaskPanel queue={queue}/>:<div dir="ltr" className="logLines">{history.length?history.slice().reverse().map((m,i)=><div key={i}>{m}</div>):'No activity yet.'}</div>}</div>}
+ {panel==='jobs'?<TaskPanel queue={queue}/>:<div className="logLines">{history.length?history.slice().reverse().map((m,i)=><div key={i} dir="auto">{say(m)}</div>):tr('No activity yet.')}</div>}</div>}
  </div>
  {showRight&&<aside className="props">
  <div className="sash" onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={e=>resizePanel('right',e)}/>
  {creating?<><div className="panelTitle">{tr("Output & style")}{icon('close','Hide properties',()=>setPropsPane(false))}</div><div className="createPane">{pane('right')}</div></>:<>
  <div className="panelTitle">{tr("Properties")}{icon('close','Hide properties',()=>setPropsPane(false))}</div>
  {current?<div className="inspector">
- <button className="hero" onClick={()=>openFile(current)}><img src={preview(current.id)} alt="Open image"/></button>
+ <button className="hero" onClick={()=>openFile(current)}><img src={preview(current.id)} alt={tr("Open image")}/></button>
  <strong>{labelOf(current)}</strong><small><bdi dir="ltr">{current.width} × {current.height}</bdi> {tr("px ·")} <bdi dir="ltr">{(current.width*current.height/1e6).toFixed(2)} MP</bdi></small>
  <details open><summary>{tr("Metadata")}</summary>
  {(['title','category','keywords'] as Field[]).map(k=><div key={k}><small>{tr(k[0].toUpperCase()+k.slice(1))}</small>{cell(current,k,false,true)}</div>)}</details>
- <details><summary>{tr("File info")}</summary><small>{tr("Original")}</small><bdi dir="ltr">{current.original||current.name}</bdi><small>{tr("Export")}</small><bdi dir="ltr">{current.exportName||current.name}</bdi><small>{tr("Source")}</small><bdi dir="ltr">{current.metadataSource||'—'}</bdi></details>
+ <details><summary>{tr("File info")}</summary><small>{tr("Original")}</small><bdi dir="ltr">{current.original||current.name}</bdi><small>{tr("Export")}</small><bdi dir="ltr">{current.exportName||current.name}</bdi><small>{tr("Source")}</small><bdi>{tr(current.metadataSource||'—')}</bdi></details>
  <button className="blue" onClick={()=>inspect(current)}>{tr("Image details")}</button></div>:<div className="idle"><Glyph k="image"/>{tr("Select an image to view its details and edit metadata.")}</div>}</>}
  </aside>}
  <div className="foot"><button className="queueButton" data-tip={tr("Show batch progress and controls")} aria-pressed={output&&panel==='jobs'} onClick={()=>output&&panel==='jobs'?setOutput(false):showQueue()}>{tr("Queue ·")} {queue.count}</button>
  <button data-tip={tr('Show recent activity')} onClick={()=>{selectPanel('log');setOutput(!output||panel!=='log')}}><bdi dir="ltr">❯_</bdi> {tr(busy?"Working":"Output")}</button><span>{selected.length} {tr("selected")}</span><span>{ready.length} {tr("ready")}</span>
- <button className="msg" data-tip={tr(message||"Show recent activity")} onClick={()=>{selectPanel('log');setOutput(true)}}><bdi>{tr(message||'Local workspace')}</bdi></button>
+ <button className="msg" data-tip={say(message||"Show recent activity")} onClick={()=>{selectPanel('log');setOutput(true)}}><bdi>{say(message||'Local workspace')}</bdi></button>
  {lastIds.length>0&&<button className="recentBatch" disabled={busy} onClick={()=>startNames(rows.filter(r=>lastIds.includes(r.id)))}>{tr("Rename imported (")}{lastIds.length})</button>}
- <button data-tip={tr('Manage AI connections')} disabled={busy||!!queue.count} onClick={()=>edit('AI models')}>{check?.ok?'✓ ':''}{provider||'Settings'}</button>
+ <button data-tip={tr('Manage AI connections')} disabled={busy||!!queue.count} onClick={()=>edit('AI models')}>{check?.ok?'✓ ':''}{provider||tr('Settings')}</button>
  <About edition={edition}/></div>
  </div>
 
@@ -1315,12 +1322,12 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <button disabled={busy} onClick={()=>propose(rename.map(({row})=>({row,text:row.title||row.original||row.name})))}>{tr("Use titles")}</button>
  <button disabled={busy} onClick={suggestNames}>{tr("✧ Suggest with AI")}</button>
  {busy&&<button onClick={()=>{stop.current=true}}>{tr("Stop after this file")}</button>}</div>
- <div aria-live="polite">{progress}</div>
+ <div aria-live="polite">{say(progress)}</div>
  <div className="renames">{rename.map(({row,text},i)=><div className="rename" key={row.id}>
  <img loading="lazy" alt="" src={preview(row.id)}/>
  <label>{row.original||row.name}<small>{tr("Current ·")} {row.exportName||row.name}</small>
- <input disabled={busy} maxLength={512} aria-label={'New filename '+(i+1)} value={text} onChange={e=>propose(rename.map((v,j)=>j===i?{row,text:e.target.value}:v))}/>
- <strong>{proposed[i]||'Use English letters or numbers'}</strong></label></div>)}</div>
+ <input disabled={busy} maxLength={512} aria-label={say('New filename '+(i+1))} value={text} onChange={e=>propose(rename.map((v,j)=>j===i?{row,text:e.target.value}:v))}/>
+ <strong>{proposed[i]||tr('Use English letters or numbers')}</strong></label></div>)}</div>
  <footer><button disabled={busy} onClick={()=>propose([])}>{tr("Cancel")}</button><button disabled={busy||proposed.some(n=>!n)} className="primary" onClick={saveNames}>{tr("Apply names")}</button></footer>
  </Modal>}
  {flowStep&&<FlowDialog step={flowStep} analysis={runMeta?provider:''}/>}
@@ -1335,10 +1342,10 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  </Modal>}
  {products&&<Modal title={tr("Etsy products")} close={()=>{if(!packing)openProducts(false)}}><ProductStudio Choice={Choice} lock={lockPack} rows={chosen} request={request}/><footer><button disabled={packing} onClick={()=>openProducts(false)}>{tr("Done")}</button></footer></Modal>}
  {editing&&<SettingsPanel initial={editing} check={check} reportCheck={reportCheck} settings={settings} keysSet={keysSet} persist={async v=>{await persist(v);if(studio&&v.studioDefaults!==settings.studioDefaults){configureStudio(studioOptions(v));setPrompts([])}if(v.view!==settings.view)switchTo('');note('Settings saved')}} close={()=>edit('')}/>}
- {prompt&&<Modal title={tr("Confirm action")} close={()=>prompt.finish(false)}><p>{prompt.text}</p><footer><button onClick={()=>prompt.finish(false)}>{tr("Cancel")}</button><button className="primary" onClick={()=>prompt.finish(true)}>{tr("Continue")}</button></footer></Modal>}
+ {prompt&&<Modal title={tr("Confirm action")} close={()=>prompt.finish(false)}><p>{say(prompt.text)}</p><footer><button onClick={()=>prompt.finish(false)}>{tr("Cancel")}</button><button className="primary" onClick={()=>prompt.finish(true)}>{tr("Continue")}</button></footer></Modal>}
  {detail&&<Modal title={tr("Image details")} close={()=>{if(!busy){changeDraft(null);inspect(null)}}}><div className="detailLayout"><img className="large" src={api+"?full="+detail.id} alt=""/><div><h3>{detail.title||detail.original||detail.name}</h3>
- <p>{detail.width} × {detail.height} · {detail.metadataSource||status(detail)}</p>
- {(['title','keywords','category'] as Field[]).map(k=><div key={k}><small>{k.toUpperCase()}</small>{cell(detail,k,true)}</div>)}
+ <p><bdi dir="ltr">{detail.width} × {detail.height}</bdi> · {tr(detail.metadataSource||status(detail))}</p>
+ {(['title','keywords','category'] as Field[]).map(k=><div key={k}><small>{tr(k[0].toUpperCase()+k.slice(1))}</small>{cell(detail,k,true)}</div>)}
  <small>{tr("Original")}</small>{detail.original||'—'}<small>{tr("Export filename")}</small>{detail.exportName||detail.name}<small>{tr("Releases")}</small>{detail.releases||'—'}
  </div></div>
  <footer>{selectBox(detail)} {tr("Select image")}<button disabled={busy} onClick={()=>{changeDraft(null);inspect(null)}}>{tr("Done")}</button></footer></Modal>}

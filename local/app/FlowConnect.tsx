@@ -1,6 +1,6 @@
 'use client'
 import {useEffect,useState} from 'react'
-import {tr} from './language'
+import {tr,say} from './language'
 import type {Progress} from './TaskPanel'
 
 async function call(role:string,id='',prompt=''){
@@ -35,9 +35,9 @@ export function FlowConnect(){
  return <div className="bindNotice">
  <strong>{tr(state.connected?'Chrome connected':'Google Flow Browser')}</strong> <bdi>{state.account||''}</bdi>
  <button onClick={pair} disabled={!!state.stage}>{tr(state.connected?'Disconnect Flow':'Copy pairing code')}</button>
- {code&&<input aria-label="Pairing code" dir="ltr" readOnly value={code} onFocus={e=>e.currentTarget.select()}/>}
+ {code&&<input aria-label={tr("Pairing code")} dir="ltr" readOnly value={code} onFocus={e=>e.currentTarget.select()}/>}
  <small>{tr(state.connected?'Keep the paired project open. Verify your Google account in Chrome.':'Open a dedicated Flow project, then paste the code in the OSTools Chrome extension within five minutes.')}</small>
- {error&&<small role="alert">{error}</small>}
+ {error&&<small role="alert">{say(error)}</small>}
  </div>
 }
 const states:Record<string,string>={

@@ -1,5 +1,5 @@
 'use client'
-import {tr} from './language'
+import {tr,say} from './language'
 import {useState} from 'react'
 
 const themes=[
@@ -30,8 +30,8 @@ export function Inspiration({call,apply,stock,writer,writerModel}:{call:(body:ob
   }catch(e){warn((e as Error).message)}finally{setBusy('')}
  }
  return <details className="inspire"><summary>{tr("Discover topics & styles")}</summary>
- <div className="topics">{themes.map(([cat],i)=><button key={cat} disabled={!!busy} aria-pressed={i===index} onClick={()=>{choose(i);setCustom('');clear()}}>{cat}</button>)}</div>
- <strong>{name}</strong><p>{style}</p>
+ <div className="topics">{themes.map(([cat],i)=><button key={cat} disabled={!!busy} aria-pressed={i===index} onClick={()=>{choose(i);setCustom('');clear()}}>{tr(cat)}</button>)}</div>
+ <strong>{tr(name)}</strong><p>{tr(style)}</p>
  <small>{tr("Inspired by")} <a href={reports[source]} target="_blank" rel="noreferrer">{source?'Pinterest Predicts':'Adobe Creative Trends'} 2026</a> {tr("· Curated idea")}</small>
  <button onClick={()=>apply(style)}>{tr("Use this style")}</button>
  <label>{tr("Explore a subject")}<input maxLength={140} disabled={!!busy} placeholder={words} value={custom} onChange={e=>{setCustom(e.target.value);clear()}}/></label>
@@ -40,11 +40,11 @@ export function Inspiration({call,apply,stock,writer,writerModel}:{call:(body:ob
  <div className="examples">{samples.map((x,i)=><div key={x.link}>
  <a target="_blank" rel="noreferrer" href={x.link}><img src={x.src} referrerPolicy="no-referrer" alt={x.title}/>#{i+1} · Adobe Stock</a>
  <button onClick={()=>apply(style+'. Explore the general subject of '+x.title+' with an original scene and different composition. No names, logos or copied details.')}>{tr("Use subject & style")}</button></div>)}</div>
- <small>{tr("Live research sends this topic to")} {writer} / {writerModel||'choose a model'}{tr(". Search charges may apply.")}</small>
- <button disabled={!!busy||!writerModel} onClick={()=>load('research')}>{busy?'Loading…':'Research on the web'}</button>
- {error&&<div role="alert">{error}</div>}
+ <small>{tr("Live research sends this topic to")} {writer} / {writerModel||tr('choose a model')}{tr(". Search charges may apply.")}</small>
+ <button disabled={!!busy||!writerModel} onClick={()=>load('research')}>{tr(busy?'Loading…':'Research on the web')}</button>
+ {error&&<div role="alert">{say(error)}</div>}
  {info&&<div><p>{info.summary}</p>{info.sources.map((s,i)=><a key={i} href={s.url} target="_blank" rel="noreferrer">{s.title} ↗ </a>)}
- {info.suggestions&&<iframe title="Google Search suggestions" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={info.suggestions}/>}
+ {info.suggestions&&<iframe title={tr("Google Search suggestions")} sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={info.suggestions}/>}
  <button onClick={()=>apply('Develop original scenes from this research: '+info.summary)}>{tr("Use research for prompts")}</button></div>}
  </details>
 }

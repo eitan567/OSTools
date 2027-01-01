@@ -1,4 +1,4 @@
-import {tr} from './language'
+import {tr,say} from './language'
 import {useEffect,useRef,useState} from 'react'
 
 type Phase='Waiting'|'Running'|'Pausing'|'Paused'|'Stopping'|'Stopped'|'Done'|'Failed'
@@ -36,7 +36,7 @@ export function useTaskQueue(note:(s:string)=>void){
   update(task,{phase:'Running',stage:'Starting…'})
   try{
    await job.run({
-    warn(message){update(task,{warning:[task.warning,message].filter(Boolean).join(' ')})},
+    warn(message){update(task,{warning:[task.warning,message].filter(Boolean).join(' · ')})},
     pause(reason){q.paused=true;setPaused(true);update(task,{stage:reason})},
     async before(stage){
      if(q.paused&&task.phase!=='Stopping'&&!q.closed){
@@ -98,11 +98,11 @@ export function TaskPanel({queue}:{queue:ReturnType<typeof useTaskQueue>}){
  <button disabled={!tasks.some(finished)} onClick={clear}>{tr("Clear finished")}</button>
  </div>
  {!tasks.length&&<p>{tr("Generation, analysis and upscaling jobs will appear here.")}</p>}
- {tasks.map(task=><div className="job" dir="ltr" key={task.id} data-phase={task.phase}>
- <div><strong>#{task.id} · {task.label}</strong><small>{task.stage}</small></div>
- <div><span>{task.phase} · {task.done}/{task.total}</span>
- <progress aria-label={task.label} value={task.done} max={task.total}/></div>
- {!finished(task)&&<button disabled={task.phase==='Stopping'} onClick={()=>cancel(task.id)}>{task.phase==='Waiting'?'Cancel':'Stop'}</button>}
+ {tasks.map(task=><div className="job" key={task.id} data-phase={task.phase}>
+ <div><strong><bdi dir="ltr">#{task.id}</bdi> · <bdi>{say(task.label)}</bdi></strong><small dir="auto">{say(task.stage)}</small></div>
+ <div><span>{tr(task.phase==='Done'?'Finished':task.phase)} · <bdi dir="ltr">{task.done}/{task.total}</bdi></span>
+ <progress aria-label={say(task.label)} value={task.done} max={task.total}/></div>
+ {!finished(task)&&<button disabled={task.phase==='Stopping'} onClick={()=>cancel(task.id)}>{tr(task.phase==='Waiting'?'Cancel':'Stop')}</button>}
  </div>)}
  </div>
 }
@@ -113,10 +113,10 @@ export function QueueBanner({queue,open}:{queue:ReturnType<typeof useTaskQueue>,
  const [dismissed,dismiss]=useState(0)
  const failure=queue.tasks.find(t=>(t.phase==='Failed'||t.phase==='Done'&&t.warning)&&t.id>dismissed)
  if(!current&&!failure)return null
- if(!current&&failure)return <div className={'jobNotice '+(failure.phase==='Failed'?'failed':'partial')}><button onClick={open}>{tr(failure.phase==='Failed'?'Job failed':'Completed with warnings')} · <bdi dir="ltr">{failure.label}</bdi> · {tr('View queue')}</button><button onClick={()=>dismiss(failure.id)}>×</button></div>
+ if(!current&&failure)return <div className={'jobNotice '+(failure.phase==='Failed'?'failed':'partial')}><button onClick={open}>{tr(failure.phase==='Failed'?'Job failed':'Completed with warnings')} · <bdi>{say(failure.label)}</bdi> · {tr('View queue')}</button><button onClick={()=>dismiss(failure.id)}>×</button></div>
  return <div className="jobNotice"><button className="jobNow" onClick={open} aria-live="polite">
  <i className={current.phase==='Running'?'spin':''}/>
- <strong>{tr(current.phase)} · <bdi dir="ltr">#{current.id}</bdi></strong><bdi dir="ltr" data-tip={current.label+' · '+current.stage}>{current.stage} · {current.label}</bdi>
+ <strong>{tr(current.phase)} · <bdi dir="ltr">#{current.id}</bdi></strong><bdi data-tip={say(current.label)+' · '+say(current.stage)}>{say(current.stage)} · {say(current.label)}</bdi>
  <progress value={current.done} max={current.total}/><bdi dir="ltr">{current.done}/{current.total}</bdi>
  {pending.length>1&&<strong>{tr('Waiting')} · {pending.length-1}</strong>}
  </button><small>{tr('One job at a time. Keep this window open.')}</small><button onClick={open}>{tr('View queue')}</button></div>

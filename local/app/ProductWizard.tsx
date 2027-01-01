@@ -1,6 +1,6 @@
 import {useState,useRef} from 'react'
 import {types} from './product-types.mjs'
-import {tr} from './language'
+import {tr,say} from './language'
 type Asset={id:string,name:string,original?:string,exportName?:string,title?:string,keywords?:unknown,generated?:string,alpha?:string}
 type Preview={image:string,pairs:number[][]}
 export function ProductWizard({rows,initial,request,refresh,lock,close}:{
@@ -73,7 +73,7 @@ export function ProductWizard({rows,initial,request,refresh,lock,close}:{
  {step===3&&<><h3>{tr('Product ZIP prepared')}</h3><p dir="auto">{title}</p><div className="shopTabs">
  <button className="primary" onClick={()=>{change([]);search('');move(0)}}>{tr('Make another product')}</button>
  <button onClick={()=>move(1)}>{tr('Reuse these images')}</button><button onClick={close}>{tr('Close')}</button></div></>}
- {error&&<p role="alert">{error}</p>}
+ {error&&<p role="alert">{say(error)}</p>}
  {step<3&&<div className="wizardNav"><span>{ids.length} {tr('selected')}</span>
  {step>0&&<button onClick={()=>move(step-1)}>{tr('Back')}</button>}
  <button className="primary" disabled={!ids.length||step===1&&(!title.trim()||incompatible)} onClick={next}>{busy?tr('Working'):tr(['Next','Preview product','Download product ZIP'][step])}</button></div>}

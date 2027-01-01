@@ -1,5 +1,5 @@
 import {useState,useEffect,useRef} from 'react'
-import {tr} from './language'
+import {tr,say} from './language'
 import {cliWriters,connectors,roleEnabled,pluginRoles,disabledIds,configured} from './connectors/index.mjs'
 
 type Settings=Record<string,string>
@@ -45,7 +45,7 @@ export function ConnectorManager({settings,keysSet,active,change,call,method,mod
  <div className="connectorGrid">{[method].map(id=>{
   const state=status[id],disabled=off.includes(id)
   return <div className="connector" key={id}>
-  <strong dir="ltr">{id}</strong><small role="status">{disabled?tr('Disabled'):pending[id]?'…':tr(states[state]||state||'Refresh status')}</small>
+  <strong dir="ltr">{id}</strong><small role="status">{disabled?tr('Disabled'):pending[id]?'…':say(states[state]||state||'Refresh status')}</small>
   {id==='Gemini CLI'&&!disabled&&<><small>{tr('API key only. Personal Google sign-in moved to Antigravity CLI. API billing may apply.')}</small></>}
   {id==='Antigravity CLI'&&!disabled&&<>
    {account.quotas.map(q=><small key={q.group+q.period}><bdi dir="ltr">{q.group}</bdi> · {tr(q.period)} <bdi dir="ltr">{q.amount}</bdi> · {tr('Resets')} <bdi>{new Date(q.reset).toLocaleString(settings.language==='he'?'he-IL':'en-US')}</bdi></small>)}
