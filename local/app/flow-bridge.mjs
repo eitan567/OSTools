@@ -6,7 +6,8 @@ import {lstatSync,readFileSync} from 'node:fs'
 const token=()=>randomBytes(20).toString('hex')
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}})
 const deny=()=>json({error:'Flow session unavailable'},403)
-const stages=['sent','waiting','editor','downloading','approval','quota','blocked','failed','done']
+const reasons=['fill','unsent','changed','multiple','timeout']
+const stages=['send','sent','waiting','editor','downloading','approval','quota','blocked','failed','done']
 
 export function createBridge(){
  let session=null
@@ -23,7 +24,7 @@ export function createBridge(){
   }
   const s=live()
   const connected=!!s?.last&&Date.now()-s.last<30000
-  if(action==='status')return json({connected,account:s?.account||'',stage:s?.job?.stage||'',id:s?.job?.id||''})
+  if(action==='status')return json({connected,account:s?.account||'',stage:s?.job?.stage||'',reason:s?.job?.reason||'',id:s?.job?.id||''})
   if(action==='disconnect'){reset();return json({})}
   if(!s)return deny()
   if(action==='start'){
@@ -79,6 +80,7 @@ export function createBridge(){
    j.ext=data.ext
   }
   j.stage=data.stage
+  j.reason=data.stage==='failed'&&reasons.includes(data.reason)?data.reason:''
   return json({ok:true})
  }
  return {control,extension,reset}

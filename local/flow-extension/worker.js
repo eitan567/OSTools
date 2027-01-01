@@ -40,7 +40,8 @@ async function handle(msg,sender){
  }
  if(!link.id||link.id!==msg.id)throw Error('Inactive job')
  if(msg.action==='stage'){
-  const ack=await send(link,{action:'stage',id:msg.id,stage:msg.stage})
+  const ack=await send(link,{action:'stage',id:msg.id,stage:msg.stage,reason:msg.reason})
+  await chrome.action.setBadgeText({tabId:link.tab,text:msg.stage==='send'?'!':''}).catch(()=>{})
   await store.set({link:{...link,stage:msg.stage,armed:msg.stage==='downloading'?Date.now():0}})
   return ack
  }

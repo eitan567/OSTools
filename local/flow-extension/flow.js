@@ -1,4 +1,5 @@
-// Only the visible Flow agent UI is used. Each job sends a single request.
+// Only the visible Flow agent UI is used. Each job fills a single request.
+// Flow accepts submissions from a person only, so the user presses Send. Never simulate that click.
 const one=(selector,root=document)=>root.querySelector(selector)
 const all=(selector,root=document)=>Array.from(root.querySelectorAll(selector))
 const editor=()=>one('flow-agent-panel .ProseMirror[contenteditable=true]')
@@ -21,36 +22,57 @@ async function waitFor(find,timeout=15000){
  do{const el=find();if(el)return el;await pause(350)}while(Date.now()<end)
  throw Error('Control unavailable')
 }
+const stop=reason=>Object.assign(Error(reason),{reason})
+function select(box){
+ box.focus()
+ const range=document.createRange()
+ range.selectNodeContents(box)
+ const sel=getSelection()
+ sel.removeAllRanges();sel.addRange(range)
+}
 async function run({id,prompt}){
- const stage=async stage=>{
-  if(!(await msg({action:'stage',id,stage})).ok)throw Error('Job ended')
+ let beat=0,draft=null,mark=null
+ const stage=async(stage,reason)=>{
+  beat=Date.now()
+  if(!(await msg({action:'stage',id,stage,reason})).ok)throw Error('Job ended')
  }
+ // Repeating the stage keeps the link alive and notices when the job was stopped in OSTools.
+ const alive=async current=>{if(Date.now()-beat>5000)await stage(current)}
  try{
   const box=editor()
   if(!box||!submit()||normalize(box.innerText)||one('flow-agent-panel .prompt-box-body flow-image-ingredient-chip'))return await stage('blocked')
   const before=new Set(rows())
-  box.focus()
-  const range=document.createRange()
-  range.selectNodeContents(box)
-  const sel=getSelection()
-  sel.removeAllRanges();sel.addRange(range)
-  if(!document.execCommand('insertText',false,prompt))throw Error('Cannot fill prompt')
-  const go=await waitFor(()=>submit()&&!submit().disabled&&submit())
+  select(box)
+  if(!document.execCommand('insertText',false,prompt))throw stop('fill')
+  draft=box
+  mark=await waitFor(()=>submit()&&!submit().disabled&&submit()).catch(()=>{throw stop('fill')})
+  if(normalize(box.innerText)!==normalize(prompt))throw stop('fill')
+  await stage('send')
+  mark.style.outline='3px solid #ffb300'
+  const mine=el=>!before.has(el)&&normalize(el.innerText).includes(normalize(prompt))
+  const limit=Date.now()+9*60*1000
+  while(!rows().some(mine)){
+   if(rows().some(el=>!before.has(el)&&el.matches('.user-row')))throw stop('changed')
+   if(Date.now()>limit)throw stop('unsent')
+   await pause(1000)
+   await alive('send')
+  }
+  draft=null
+  mark.style.outline=''
   await stage('sent')
-  if(!go.isConnected||normalize(box.innerText)!==normalize(prompt))throw Error('Draft changed')
-  go.click()
   let current='sent'
   const end=Date.now()+10*60*1000
   while(Date.now()<end){
    await pause(1500)
+   await alive(current)
    const list=rows()
-   const index=list.findIndex(el=>!before.has(el)&&normalize(el.innerText).includes(normalize(prompt)))
+   const index=list.findIndex(mine)
    if(index<0)continue
    const reply=list.slice(index+1)
-   if(reply.some(el=>before.has(el)||el.matches('.user-row')))throw Error('Conversation changed')
+   if(reply.some(el=>before.has(el)||el.matches('.user-row')))throw stop('changed')
    const text=reply.map(el=>el.innerText).join(' ')
    const results=reply.flatMap(el=>all('flow-a2ui-image-option img.image-thumbnail',el))
-   if(results.length>1)throw Error('Ambiguous results')
+   if(results.length>1)throw stop('multiple')
    if(results.length===1&&results[0].naturalWidth&&results[0].complete){
     await stage('editor')
     results[0].click()
@@ -69,8 +91,12 @@ async function run({id,prompt}){
    const next=/confirm|proceed|אישור|לאשר/i.test(text)?'approval':'waiting'
    if(next!==current){await stage(next);current=next}
   }
-  throw Error('Generation timeout')
- }catch{await stage('failed').catch(()=>{})}
+  throw stop('timeout')
+ }catch(e){
+  // Leave no unsent prompt behind, unless the user has edited it.
+  if(draft?.isConnected&&normalize(draft.innerText)===normalize(prompt)){select(draft);document.execCommand('delete')}
+  await stage('failed',e.reason).catch(()=>{})
+ }finally{if(mark)mark.style.outline=''}
 }
 async function monitor(){
  while(chrome.runtime?.id){

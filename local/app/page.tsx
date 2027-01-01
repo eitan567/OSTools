@@ -927,7 +927,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  }
  async function createBatch(){
   if(busy||!validCount||!canCreate)return
-  const flowConfirmation=generator==='Flow'&&automaticFlow?tr('Send prompts to the paired Flow project? Check the account first. Generation can consume credits.')+' × '+total:''
+  const flowConfirmation=generator==='Flow'&&automaticFlow?tr('Fill prompts in the paired Flow project? Press Send in Flow for each image. Check the account first. Generation can consume credits.')+' × '+total:''
   const confirmation=[omissions,flowConfirmation,omissions&&tr('Continue without these steps for this batch only?')].filter(Boolean).join(' ')
   if(confirmation&&!await approve(confirmation))return
   if(remember){
@@ -1217,7 +1217,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  {!showRight&&<details><summary>{tr("Output & style ·")} {ratio} · {resolution}</summary>{pane('right')}</details>}
  <fieldset className="studio" disabled={planning}>
  {generator==='Flow'&&!unassigned(settings,'image')&&<>
- <label><input type="checkbox" checked={automaticFlow} onChange={e=>automateFlow(e.target.checked)}/> {tr('Automate with Chrome extension')}</label>
+ <label><input type="checkbox" checked={automaticFlow} onChange={e=>automateFlow(e.target.checked)}/> {tr('Use the Chrome extension · press Send in Flow for each image')}</label>
  {automaticFlow&&<FlowConnect/>}</>}
  {blocker&&<div className="creationWarning" role="alert">{blocker}</div>}
  {omissions&&<div className="creationWarning" role="status">

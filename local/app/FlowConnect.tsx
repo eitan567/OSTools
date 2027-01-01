@@ -41,7 +41,14 @@ export function FlowConnect(){
  </div>
 }
 const states:Record<string,string>={
- ready:'Waiting for Chrome',claimed:'Filling prompt',sent:'Prompt submitted',waiting:'Generating image',approval:'Confirm in Flow',editor:'Opening original',downloading:'Downloading original'
+ ready:'Waiting for Chrome',claimed:'Filling prompt',send:'Prompt is ready · press the Send arrow in Flow',sent:'Prompt submitted',waiting:'Generating image',approval:'Confirm in Flow',editor:'Opening original',downloading:'Downloading original'
+}
+const reasons:Record<string,string>={
+ fill:'The prompt could not be entered in Flow. Reload the Flow tab, connect again and retry.',
+ unsent:'Send was not pressed in Flow. Nothing was generated.',
+ changed:'A different message was sent in Flow. Check the project before retrying.',
+ multiple:'Flow returned more than one image. Import the one you want manually.',
+ timeout:'Flow did not finish in time. Check the project before retrying.'
 }
 export async function runFlow(task:Progress,prompt:string,progress:string):Promise<File>{
  for(;;){
@@ -53,7 +60,7 @@ export async function runFlow(task:Progress,prompt:string,progress:string):Promi
 async function attempt(task:Progress,prompt:string,progress:string){
  const {id}=await (await call('start','',prompt)).json()
  try{
-  const end=Date.now()+12*60*1000
+  const end=Date.now()+25*60*1000
   let stage='',since=Date.now()
   while(Date.now()<end){
    const s=await (await call('status')).json()
@@ -63,9 +70,9 @@ async function attempt(task:Progress,prompt:string,progress:string){
     const bytes=await (await call('result',id)).blob()
     return new File([bytes],'Flow.png')
    }
-   if(['quota','failed','blocked'].includes(stage)||Date.now()-since>(stage==='waiting'||stage==='approval'?600000:60000)){
-    const reason=stage==='quota'?'Flow quota reached':stage==='blocked'?'Check verification or draft in Flow':'Check Flow before retrying'
-    task.pause(reason)
+   if(['quota','failed','blocked'].includes(stage)||Date.now()-since>(['send','waiting','approval'].includes(stage)?600000:60000)){
+    const reason=stage==='quota'?'Flow quota reached':stage==='blocked'?'Check verification or draft in Flow':reasons[s.reason]||'Check Flow before retrying'
+    task.pause(stage==='quota'?reason:'Google Flow stopped')
     if(stage==='quota')return null
     throw Error(reason)
    }
