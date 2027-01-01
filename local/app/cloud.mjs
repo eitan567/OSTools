@@ -118,7 +118,7 @@ async function imageRequest(provider,model,method,body,env,send){
 }
 /** References are JPEG buffers the generator edits or combines. */
 export async function createImage(provider,model,prompt,ratio,resolution,env=process.env,send=fetch,references=[]){
- if(!Array.isArray(references)||references.length>8||references.some(b=>!Buffer.isBuffer(b)||!b.length||b.length>6e6))throw new CloudError('Check the reference images.')
+ if(!Array.isArray(references)||references.length>9||references.some(b=>!Buffer.isBuffer(b)||!b.length||b.length>6e6))throw new CloudError('Check the reference images.')
  const inline=references.map(b=>'data:image/jpeg;base64,'+b.toString('base64'))
  const selected=resolveImage(env.provider,provider,model)
  provider=selected.provider

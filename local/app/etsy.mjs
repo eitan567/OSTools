@@ -1,5 +1,5 @@
 import {randomBytes,createHash} from 'node:crypto'
-import {ProductError} from './products.mjs'
+import {ProductError,imageNames} from './products.mjs'
 const root='https://openapi.etsy.com/v3/application/'
 const nonce=()=>randomBytes(32).toString('base64url')
 const pending=new Map()
@@ -69,10 +69,11 @@ export async function draft(env,shop,product,pack,save,send=fetch){
   const result=await api(env,auth.token,path,fields,send)
   if(!result.listing_id)throw new ProductError('Check drafts in Shop Manager before retrying.')
   id=String(result.listing_id)
-  for(const f of [{name:'mockup.jpg',bytes:pack.cover},...pack.downloads]){
+  const images=imageNames(pack.covers)
+  for(const f of [...images,...pack.downloads]){
    const image=f.name.endsWith('.jpg'),data=new FormData()
    data.append(image?'image':'file',new Blob([f.bytes],{type:image?'image/jpeg':'application/zip'}),f.name)
-   if(!image)data.append('name',f.name)
+   if(image)data.append('rank',String(images.indexOf(f)+1));else data.append('name',f.name)
    await api(env,auth.token,path+'/'+id+(image?'/images':'/files'),data,send)
   }
   return {id,shop:shop.name}

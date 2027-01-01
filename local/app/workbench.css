@@ -714,3 +714,25 @@ html[dir=rtl] .desk .foot .aboutBadge{direction:ltr;border-left:0;border-right:1
 .desk .packStrip .packCover[aria-pressed=true]{border-color:var(--accent)}
 .shell dialog .fields>.fullRow{grid-column:1/-1}
 .shell dialog .fields>.inlineCheck.fullRow{border-top:1px solid var(--edge);padding-top:12px;justify-self:stretch}
+.desk .toggles{display:grid;gap:6px}
+.desk .toggles>div{display:flex;flex-wrap:wrap;gap:6px}
+.desk .toggles button{min-height:30px;padding:4px 10px;border:1px solid #414d60;border-radius:5px;background:#121821}
+.desk .toggles button[aria-pressed=true]{border-color:var(--accent);background:#213a5b;color:white}
+.desk .productStudio .pair{display:grid;gap:10px;grid-template-columns:1fr minmax(110px,45%);align-items:center}
+.desk .productStudio .shots{grid-column:1/-1}
+.desk .shotsHead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.desk .shotGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px;align-items:start}
+.desk .shotGrid article{display:grid;gap:8px;min-width:0;padding:8px;border:1px solid var(--edge);border-radius:8px}
+.desk .shotGrid article.big{grid-column:1/-1}
+.desk .shotGrid article[aria-busy=true]{border-color:var(--accent)}
+.desk .shotGrid .shotImage{padding:0;border:0;background:none;width:100%;height:auto;cursor:zoom-in}
+.desk .shotGrid .shotImage img{display:block;width:100%;max-height:none;border-radius:6px}
+.desk .shotGrid .big .shotImage{cursor:zoom-out}
+.desk .shotPlan{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;min-height:110px;padding:8px;border-radius:6px;background:#9cb4b518}
+.desk .shotPlan img{width:auto;max-width:31%;height:auto;max-height:84px;border-radius:3px}
+.desk .shotPick{display:flex;flex-wrap:wrap;gap:5px;max-height:150px;overflow:auto}
+.desk .shotPick button{width:46px;height:46px;min-height:0;padding:0;border:2px solid transparent;border-radius:5px;overflow:hidden;opacity:.5}
+.desk .shotPick button[aria-pressed=true]{border-color:var(--accent);opacity:1}
+.desk .shotPick img{width:100%;height:100%;object-fit:cover}
+.desk .shotActions{display:flex;flex-wrap:wrap;gap:6px}
+.desk .shotActions button,.desk .shotsHead button{min-height:28px;padding:3px 9px;border:1px solid #414d60;border-radius:5px}

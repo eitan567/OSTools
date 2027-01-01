@@ -13,7 +13,7 @@ try{
  const product={type:'Digital paper',scene:'Gallery',title:'Blue',ai:true,tags:'blue, paper, Blue'}
  const preview=await prepareProduct([item,item],product,true)
  if(preview.native)assert.deepEqual(preview.similar,[[1,2]])
- assert.equal((await sharp(preview.cover).metadata()).width,1600)
+ assert.equal((await sharp(preview.covers[0]).metadata()).width,1600)
  const pack=await prepareProduct([item],product,false)
  assert.deepEqual(pack.tags,['blue','paper'])
  assert.match(pack.description,/180 × 180/)
@@ -46,5 +46,11 @@ try{
  await assert.rejects(draft(env,accounts[0],form,pack,()=>{},fake))
  assert.equal((await draft(env,store,form,pack,()=>{},fake)).id,'777')
  assert.equal(calls.length,3)
+ // A set uploads every mockup in order, cover first.
+ const ranks=[],set={...pack,covers:[pack.covers[0],pack.covers[0],pack.covers[0]]}
+ await draft(env,{...store,refresh:'next'},form,set,()=>{},async(u,o)=>{if(u.endsWith('/images'))ranks.push(o.body.get('rank')+' '+o.body.get('image').name);return fake(u,o)})
+ assert.deepEqual(ranks,['1 mockup-01.jpg','2 mockup-02.jpg','3 mockup-03.jpg'])
+ const many=await sellerKit(set)
+ assert(many.includes('Listing/mockup-03.jpg')&&!many.includes('Listing/mockup.jpg'))
  console.log('PASS product, ZIP, mockup, native similarity:',preview.native,'and two mock shops')
 }finally{await rm(dir,{recursive:true,force:true})}

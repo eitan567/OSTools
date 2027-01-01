@@ -1,7 +1,7 @@
 import {execFile} from 'node:child_process'
 import {bridge} from '../../flow-bridge.mjs'
 import {unassigned} from '../../provider-shelf.mjs'
-import {ProductError,prepareProduct,mockupReferences,sellerKit} from '../../products.mjs'
+import {ProductError,prepareProduct,mockupReferences,frameTone,sellerKit} from '../../products.mjs'
 // DISABLED, kept on request: import {scenePrompt,findSurface} from '../../mockup-scenes.mjs'
 import {mockupPrompt} from '../../mockup-prompts.mjs'
 import {shops,connect,finish,draft,shopOverview} from '../../etsy.mjs'
@@ -13,7 +13,7 @@ import {authorized,account,manage,preferences} from '../../vault'
 import {CsvError,importRows,destination,upload} from '../../transfer.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
-import { mkdirSync,existsSync,readFileSync,writeFileSync,statSync } from 'node:fs'
+import { mkdirSync,existsSync,readFileSync,readdirSync,writeFileSync,statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import {createImage,enlargeImage,scaleFactor} from '../../cloud.mjs'
@@ -75,6 +75,12 @@ export async function GET(req:Request){
     if(lookup(full)?.alpha)return new Response(readFileSync(cutout(full)),{headers:{'Content-Type':'image/png','Cache-Control':'no-store'}})
     const scaled=resolve(home,full+'.scaled.jpg')
     return new Response(readFileSync(existsSync(scaled)?scaled:file(full)),{headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store'}})
+  }
+  const mockup=new URL(req.url).searchParams.get('mockup')
+  if(mockup){
+    const path=/^[a-f0-9]{24}$/.test(mockup)?resolve(home,'mockups',mockup+'.img'):''
+    if(!path||!existsSync(path))return fail('Unknown image',404)
+    return new Response(new Uint8Array(await sharp(readFileSync(path),{limitInputPixels:100000000}).rotate().resize(1600,1600,{fit:'inside',withoutEnlargement:true}).jpeg({quality:88}).toBuffer()),{headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store'}})
   }
   const id=new URL(req.url).searchParams.get('thumb')
   if(id){
@@ -304,6 +310,23 @@ export async function POST(req:Request){
     //   await findSurface(data,info.width,info.height)
     //   return Response.json({sceneId:name})
     // }
+    if(action==='hideMockup'){
+      const note=/^[a-f0-9]{24}$/.test(id||'')?resolve(home,'mockups',id+'.json'):''
+      if(!note||!existsSync(note))return fail('Unknown image',404)
+      await writeFile(note,JSON.stringify({...JSON.parse(readFileSync(note,'utf8')),hidden:true}))
+      return Response.json({ok:true})
+    }
+    if(action==='productMockups'){
+      const dir=resolve(home,'mockups')
+      const pack=new Set(Array.isArray(ids)?ids:[])
+      const found=(existsSync(dir)?readdirSync(dir):[]).filter(f=>/^[a-f0-9]{24}\.json$/.test(f)).flatMap(f=>{
+        try{
+          const note=JSON.parse(readFileSync(resolve(dir,f),'utf8'))
+          return !note.hidden&&note.type===product?.type&&note.ids.every((key:string)=>pack.has(key))?[{...note,mockupId:f.slice(0,24)}]:[]
+        }catch{return []}
+      })
+      return Response.json(found.sort((a,b)=>a.time-b.time))
+    }
     if(['productMockup','productPreview','productKit','etsyDraft'].includes(action)){
       if(!Array.isArray(ids)||!ids.length||ids.length>100||new Set(ids).size!==ids.length)return fail('Select 1–100 distinct items')
       const items=ids.map((key:string)=>{
@@ -313,18 +336,28 @@ export async function POST(req:Request){
         return {...row,generated:row.generated,path:row.alpha?cutout(key):existsSync(scaled)?scaled:file(key)}
       })
       if(action==='productMockup'){
-        const text=mockupPrompt(product?.type,product?.place)
-        const bytes=await createImage(provider,model,text,'4:3','2K',env,fetch,await mockupReferences(items,product))
-        // Keep every result, because it may have been paid for.
-        const name=createHash('sha256').update(bytes).digest('hex').slice(0,24)
+        const shot=product?.shot
+        const wanted=Array.isArray(shot?.ids)?shot.ids.map((key:string)=>items.find((x:any)=>x.id===key)):[]
+        if(!wanted.length||wanted.includes(undefined)||new Set(shot.ids).size!==wanted.length)throw new ProductError('Check the mockup settings.')
+        const references=await mockupReferences(wanted,product)
+        const tone=shot.tone==='Auto'?await frameTone(items):shot.tone
+        const text=mockupPrompt(product.type,shot,references.map(r=>r.shape),tone)
+        const bytes=await createImage(provider,model,text,'4:3','2K',env,fetch,references.map(r=>r.bytes))
+        // Keep every result, because it may have been paid for. The note beside it lets the product find it again.
+        const name=createHash('sha256').update(bytes).update(String(Date.now())).digest('hex').slice(0,24)
         mkdirSync(resolve(home,'mockups'),{recursive:true})
         await writeFile(resolve(home,'mockups',name+'.img'),bytes)
+        await writeFile(resolve(home,'mockups',name+'.json'),JSON.stringify({type:product.type,ids:shot.ids,place:shot.place,frame:shot.frame,angle:shot.angle,tone:shot.tone,time:Date.now()}))
         return Response.json({mockupId:name})
       }
       if(items.some(i=>i.generated)&&!product?.ai)throw new ProductError('Include the AI disclosure for generated products.')
-      const made=product?.scene==='AI mockup'&&/^[a-f0-9]{24}$/.test(product.mockupId||'')?resolve(home,'mockups',product.mockupId+'.img'):''
-      const pack=await prepareProduct(items,product,action==='productPreview',made&&existsSync(made)?readFileSync(made):null)
-      if('similar' in pack)return Response.json({image:pack.cover.toString('base64'),pairs:pack.similar,native:pack.native})
+      const made=product?.scene==='AI mockup'&&action!=='productPreview'&&Array.isArray(product.mockupIds)?product.mockupIds.map((key:string)=>{
+        const path=/^[a-f0-9]{24}$/.test(key)?resolve(home,'mockups',key+'.img'):''
+        if(!path||!existsSync(path))throw new ProductError('Create a realistic mockup first.')
+        return readFileSync(path)
+      }):[]
+      const pack=await prepareProduct(items,product,action==='productPreview',made)
+      if('similar' in pack)return Response.json({image:pack.covers[0]?.toString('base64')||'',pairs:pack.similar,native:pack.native})
       if(action==='productKit')return new Response(new Uint8Array(await sellerKit(pack)),{headers:{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="Etsy-Product.zip"'}})
       const shop=shops(env).find((s:any)=>s.id===shopId)
       if(!authorized(req)||!shop||product.confirmId!==shop.id)return fail('Confirm a destination shop first.')

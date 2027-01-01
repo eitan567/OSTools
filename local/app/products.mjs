@@ -8,7 +8,7 @@ import {resolve} from 'node:path'
 const limit=20_000_000
 import {types,ProductError} from './product-types.mjs'
 // DISABLED, kept on request: import {placeDesign} from './mockup-scenes.mjs'
-import {sheetTypes,maxReferences} from './mockup-prompts.mjs'
+import {shapeOf,maxReferences} from './mockup-prompts.mjs'
 export {ProductError}
 const formats={'Digital paper':[1,1],'Phone wallpapers':[9,16],'Desktop wallpapers':[16,9],'Wall art':[4,5],'Greeting cards':[5,7],'Printable bookmarks':[1,3],'Coloring pages':[17,22]}
 export async function similar(images){
@@ -79,22 +79,38 @@ function area(w,h,aspect){
  return [unit*a,unit*b]
 }
 const leadIndex=(items,product)=>Math.max(0,items.findIndex(x=>x.id&&x.id===product.coverId))
-/** What the image generator receives: the design as the buyer gets it, reduced for upload. @param {any[]} items @param {any} product */
+/** What the image generator receives: every design as the buyer gets it, reduced for upload. @param {any[]} items @param {any} product */
 export async function mockupReferences(items,product){
  check(items,product)
- const lead=items[leadIndex(items,product)],aspect=formats[product.type]
- const chosen=sheetTypes.includes(product.type)?[lead,...items.filter(x=>x!==lead)].slice(0,maxReferences):[lead]
- return Promise.all(chosen.map(async item=>{
+ if(items.length>maxReferences)throw new ProductError('Show up to nine designs in one mockup.')
+ const aspect=formats[product.type],side=items.length>4?1280:items.length>1?1600:2048
+ return Promise.all(items.map(async item=>{
   const upright=await sharp(item.path).rotate().flatten({background:'white'}).toBuffer({resolveWithObject:true})
   const [w,h]=aspect?area(upright.info.width,upright.info.height,aspect):[upright.info.width,upright.info.height]
   const cut=aspect?await sharp(upright.data).resize(w,h,{fit:'cover',position:'centre'}).toBuffer():upright.data
-  return sharp(cut).resize(2048,2048,{fit:'inside',withoutEnlargement:true}).toColourspace('srgb').jpeg({quality:93,chromaSubsampling:'4:4:4'}).toBuffer()
+  const bytes=await sharp(cut).resize(side,side,{fit:'inside',withoutEnlargement:true}).toColourspace('srgb').jpeg({quality:93,chromaSubsampling:'4:4:4'}).toBuffer()
+  return {bytes,shape:shapeOf(w,h)}
  }))
 }
-/** @param {any[]} items @param {any} product @param {boolean} [preview] @param {Buffer|null} [made] The mockup returned by the image generator. */
-export async function prepareProduct(items,product,preview=false,made=null){
+/** A frame colour that suits the whole set, so every mockup of it gets the same one. @param {any[]} items */
+export async function frameTone(items){
+ const sum=[0,0,0]
+ for(const item of items){
+  const px=await sharp(item.path).flatten({background:'white'}).toColourspace('srgb').resize(1,1,{fit:'fill'}).removeAlpha().raw().toBuffer()
+  for(let c=0;c<3;c++)sum[c]+=px[c]/items.length
+ }
+ const [r,g,b]=sum,light=.2126*r+.7152*g+.0722*b,warm=r-b
+ if(light<70)return 'Black'
+ if(warm>14)return light>140?'Oak':'Walnut'
+ return warm<-12?'White':'Black'
+}
+/** @param {any[]} items @param {any} product @param {boolean} [preview] @param {Buffer[]} [made] Mockups returned by the image generator, cover first. */
+export async function prepareProduct(items,product,preview=false,made=[]){
  check(items,product)
- if(product.scene==='AI mockup'&&!made)throw new ProductError('Create a realistic mockup first.')
+ const realistic=product.scene==='AI mockup'
+ if(realistic&&preview)return {covers:[],similar:await similar(items),native:existsSync(resolve('desktop/native/bin/ost-similar.exe'))}
+ if(realistic&&!made.length)throw new ProductError('Create a realistic mockup first.')
+ if(made.length>20)throw new ProductError('Etsy accepts up to 20 images. Remove some mockups.')
  // The chosen design leads the mockup. Buyer files keep their order.
  const lead=leadIndex(items,product)
  let shown=null
@@ -121,16 +137,18 @@ export async function prepareProduct(items,product,preview=false,made=null){
  }
  const first=files[shown??0],ordered=product.scene==='Gallery'?files:[first,...files.filter(f=>f!==first)]
  // DISABLED, kept on request: const cover=product.scene==='AI scene'?await placeDesign(scene,ordered,product.type):await mockup(ordered,product.scene)
- const cover=product.scene==='AI mockup'?await sharp(made,{limitInputPixels:100000000}).rotate().flatten({background:'white'}).jpeg({quality:95,chromaSubsampling:'4:4:4'}).toBuffer():await mockup(ordered,product.scene)
- if(preview)return {cover,similar:await similar(items),native:existsSync(resolve('desktop/native/bin/ost-similar.exe'))}
+ const covers=realistic?await Promise.all(made.map(b=>sharp(b,{limitInputPixels:100000000}).rotate().flatten({background:'white'}).jpeg({quality:95,chromaSubsampling:'4:4:4'}).toBuffer())):[await mockup(ordered,product.scene)]
+ if(preview)return {covers,similar:await similar(items),native:existsSync(resolve('desktop/native/bin/ost-similar.exe'))}
  const downloads=await packs(files)
  const title=String(product.title||'').trim()
  if(!title||title.length>140)throw new ProductError('Enter a product title up to 140 characters.')
  const tags=[...new Set(String(product.tags||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean))]
  if(tags.length>13||tags.some(t=>t.length>20||!/^[\p{L}\p{N}][\p{L}\p{N} '-]*$/u.test(t)))throw new ProductError('Use up to 13 tags, each up to 20 characters.')
  const description=[String(product.description||'').trim(),product.type+' • '+files.length+' digital files in '+downloads.length+' ZIP archive(s). No physical item included.','Dimensions in pixels: '+[...new Set(dims)].join(', ')+'.',product.ai?'Created with the assistance of generative AI.':''].filter(Boolean).join('\n\n')
- return {downloads,cover,title,description,tags}
+ return {downloads,covers,title,description,tags}
 }
+/** @param {Buffer[]} covers */
+export const imageNames=covers=>covers.map((bytes,i)=>({name:covers.length===1?'mockup.jpg':'mockup-'+String(i+1).padStart(2,'0')+'.jpg',bytes}))
 export async function sellerKit(product){
- return zip([...product.downloads.map(f=>({...f,name:'Buyer/'+f.name})),{name:'Listing/mockup.jpg',bytes:product.cover},{name:'Listing/listing.txt',bytes:Buffer.from([product.title,product.description,'Tags: '+product.tags.join(', ')].join('\n\n'))}])
+ return zip([...product.downloads.map(f=>({...f,name:'Buyer/'+f.name})),...imageNames(product.covers).map(f=>({...f,name:'Listing/'+f.name})),{name:'Listing/listing.txt',bytes:Buffer.from([product.title,product.description,'Tags: '+product.tags.join(', ')].join('\n\n'))}])
 }
