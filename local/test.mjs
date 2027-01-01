@@ -146,5 +146,16 @@ try{
  assert.equal(kit.status,200)
  assert(Buffer.from(await kit.arrayBuffer()).includes('001-cutout.png'))
  assert(!(await post({action:'productKit',ids:[asset.id],product:{...product,type:'Image set'}})).ok)
+ const wall={type:'Wall art',place:'Living room',scene:'AI scene',title:'Wall',ai:true}
+ assert(!(await post({action:'productPreview',ids:[asset.id],product:wall})).ok)
+ const drawn=await post({action:'productScene',id:asset.id,provider:'Gemini',model:'gemini-nano-banana-3',product:wall})
+ assert.equal(drawn.status,200)
+ const {sceneId}=await drawn.json()
+ const staged=await post({action:'productPreview',ids:[asset.id],product:{...wall,sceneId,coverId:asset.id}})
+ assert.equal(staged.status,200)
+ assert.equal((await sharp(Buffer.from((await staged.json()).image,'base64')).metadata()).width,1600)
+ assert.equal((await post({action:'productKit',ids:[asset.id],product:{...wall,sceneId}})).status,200)
+ assert(!(await post({action:'productPreview',ids:[asset.id],product:{...wall,sceneId:'../batch'}})).ok)
+ console.log('PASS generated product scene')
  console.log('PASS Etsy routes, transparency and disclosure')
 }finally{proc.kill();await once(proc,'exit');await rm(temp,{recursive:true,force:true})}

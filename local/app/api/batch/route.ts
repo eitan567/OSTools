@@ -2,6 +2,7 @@ import {execFile} from 'node:child_process'
 import {bridge} from '../../flow-bridge.mjs'
 import {unassigned} from '../../provider-shelf.mjs'
 import {ProductError,prepareProduct,sellerKit} from '../../products.mjs'
+import {scenePrompt,findSurface} from '../../mockup-scenes.mjs'
 import {shops,connect,finish,draft,shopOverview} from '../../etsy.mjs'
 import {storeConnections} from '../../vault'
 import {research,examples} from '../../research.mjs'
@@ -224,7 +225,7 @@ export async function POST(req:Request){
     }
     const {action,role,product,shopId,callback,query,topic,plan,prompt,ratio,resolution,id,ids,changes,field,value,previous,title,category,keywords,issue,target=4,provider,model,size=1024,destination:confirmed}=await req.json()
     if(!Number.isInteger(target)||target<4||target>100)return fail('Invalid target')
-    if((action==='plan'||action==='research')&&unassigned(env,'plan')||(action==='createImage'||action==='openFlow')&&unassigned(env,'image')||['cloud','suggest'].includes(action)&&(unassigned(env,'vision')||unassigned(env,'metadata')))return fail('Assign a model to this task first.')
+    if((action==='plan'||action==='research')&&unassigned(env,'plan')||(action==='createImage'||action==='openFlow'||action==='productScene')&&unassigned(env,'image')||['cloud','suggest'].includes(action)&&(unassigned(env,'vision')||unassigned(env,'metadata')))return fail('Assign a model to this task first.')
     if(action==='flowControl'){
       if(!process.env.OST_DESKTOP)return fail('Desktop required')
       if(role==='start'&&(!roleEnabled('Flow','image',env)||unassigned(env,'image')))return fail('Flow unavailable')
@@ -289,6 +290,18 @@ export async function POST(req:Request){
       storeConnections(db(),list=>list.filter(s=>s.id!==shopId))
       return Response.json({ok:true})
     }
+    if(action==='productScene'){
+      const row=typeof id==='string'&&lookup(id)
+      if(!row)throw new ProductError('Unknown product image.')
+      const bytes=await createImage(provider,model,scenePrompt(product?.type,product?.place,Number(row.width),Number(row.height)),'4:3','2K',env)
+      // Keep every paid result, including one that cannot be used.
+      const name=createHash('sha256').update(bytes).digest('hex').slice(0,24)
+      mkdirSync(resolve(home,'mockup-scenes'),{recursive:true})
+      await writeFile(resolve(home,'mockup-scenes',name+'.img'),bytes)
+      const {data,info}=await sharp(bytes,{limitInputPixels:100000000}).rotate().flatten({background:'white'}).toColourspace('srgb').removeAlpha().raw().toBuffer({resolveWithObject:true})
+      await findSurface(data,info.width,info.height)
+      return Response.json({sceneId:name})
+    }
     if(['productPreview','productKit','etsyDraft'].includes(action)){
       if(!Array.isArray(ids)||!ids.length||ids.length>100||new Set(ids).size!==ids.length)return fail('Select 1–100 distinct items')
       const items=ids.map((key:string)=>{
@@ -298,7 +311,8 @@ export async function POST(req:Request){
         return {...row,generated:row.generated,path:row.alpha?cutout(key):existsSync(scaled)?scaled:file(key)}
       })
       if(items.some(i=>i.generated)&&!product?.ai)throw new ProductError('Include the AI disclosure for generated products.')
-      const pack=await prepareProduct(items,product,action==='productPreview')
+      const scenePath=product?.scene==='AI scene'&&/^[a-f0-9]{24}$/.test(product.sceneId||'')?resolve(home,'mockup-scenes',product.sceneId+'.img'):''
+      const pack=await prepareProduct(items,product,action==='productPreview',scenePath&&existsSync(scenePath)?readFileSync(scenePath):null)
       if('similar' in pack)return Response.json({image:pack.cover.toString('base64'),pairs:pack.similar,native:pack.native})
       if(action==='productKit')return new Response(new Uint8Array(await sellerKit(pack)),{headers:{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="Etsy-Product.zip"'}})
       const shop=shops(env).find((s:any)=>s.id===shopId)

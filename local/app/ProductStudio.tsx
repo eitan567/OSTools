@@ -1,15 +1,17 @@
 import {tr,say} from './language'
 import {useState,useEffect,type ComponentType} from 'react'
-import {types} from './product-types.mjs'
+import {types,places,framedTypes} from './product-types.mjs'
 type Shop={name:string,id:string,currency:string}
 type Send=(body:object)=>Promise<Response>
 type Design={id:string,name:string,title?:string,keywords?:unknown,generated?:string,alpha?:string}
-type Props={version:number,label:(row:any)=>string,remove:(id:string)=>void,selected:number,start:()=>void,library:()=>void,settings:()=>void,locked:boolean,request:Send,rows:Design[],lock:(b:boolean)=>void,Choice:ComponentType<{value:string,options:string[],change:(v:string)=>void,label:string}>}
+type Props={generator:string,approve:(text:string)=>Promise<boolean>,models:()=>void,source:{provider:string,model:string},version:number,label:(row:any)=>string,remove:(id:string)=>void,selected:number,start:()=>void,library:()=>void,settings:()=>void,locked:boolean,request:Send,rows:Design[],lock:(b:boolean)=>void,Choice:ComponentType<{value:string,options:string[],change:(v:string)=>void,label:string}>}
 const titleOf=(rows:Design[])=>(rows[0]?.title||'').slice(0,140)
 const tagsOf=(rows:Design[])=>String(rows[0]?.keywords||'').split(',').map(t=>t.trim()).filter(t=>t&&t.length<=20).slice(0,13).join(', ')
-export function ProductStudio({rows,version,label,remove,selected:picked,start,library,settings,locked,request,lock,Choice}:Props){
+export function ProductStudio({generator,approve,models,source,rows,version,label,remove,selected:picked,start,library,settings,locked,request,lock,Choice}:Props){
  const generated=rows.some(r=>r.generated)
- const [type,format]=useState(types[0]),[scene,style]=useState('Gallery')
+ const [type,format]=useState(types[0]),[scene,style]=useState('AI scene')
+ const [place,locate]=useState(places[0]),[sceneId,setScene]=useState(''),[coverId,setCover]=useState('')
+ const realistic=scene==='AI scene',lead=rows.some(r=>r.id===coverId)?coverId:rows[0]?.id||''
  const [title,name]=useState(titleOf(rows)),[description,describe]=useState('')
  const [tags,tag]=useState(tagsOf(rows))
  const [ai,disclose]=useState(false),[stores,list]=useState<Shop[]>([]),[selected,select]=useState('')
@@ -24,10 +26,30 @@ export function ProductStudio({rows,version,label,remove,selected:picked,start,l
  useEffect(()=>{name(titleOf(rows));tag(tagsOf(rows));describe('');disclose(false);note('')},[version])
  const designs=rows.map(r=>r.id).join()
  useEffect(()=>{show(null);confirm('')},[designs])
+ useEffect(()=>{setScene('');show(null)},[type,place])
+ async function createScene(){
+  if(!await approve('Create one scene image with '+generator+'? Charges may apply. Your design is not sent.'))return
+  lock(true);wait(true);note('');show(null)
+  try{
+   const made=await (await request({action:'productScene',id:lead,...source,product:{type,place}})).json()
+   setScene(made.sceneId);await render(lead,made.sceneId)
+  }catch(e){note((e as Error).message)}
+  finally{wait(false);lock(false)}
+ }
+ async function render(cover:string,using=sceneId){
+  show(await (await request({action:'productPreview',ids:rows.map(r=>r.id),product:{type,scene,place,sceneId:using,coverId:cover,ai:ai||generated}})).json())
+ }
+ // Changing the design reuses the scene, so nothing is generated again.
+ async function showDesign(id:string){
+  setCover(id)
+  if(!preview)return
+  lock(true);wait(true);note('')
+  try{await render(id)}catch(e){show(null);note((e as Error).message)}finally{wait(false);lock(false)}
+ }
  async function perform(action:string){
   lock(true);wait(true);note('');confirm('')
   try{
-   const product={title,description,tags,ai:ai||generated,type,scene,price,taxonomy,confirmShop:shop?.name,currency:shop?.currency,confirmId:selected}
+   const product={title,description,tags,ai:ai||generated,type,scene,place,sceneId,coverId:lead,price,taxonomy,confirmShop:shop?.name,currency:shop?.currency,confirmId:selected}
    const res=await request({action,ids:rows.map(r=>r.id),shopId:selected,callback:action==='finishEtsy'?callback.trim():undefined,product})
    if(action==='productKit'){
     const a=document.createElement('a')
@@ -50,24 +72,27 @@ export function ProductStudio({rows,version,label,remove,selected:picked,start,l
  <button disabled={busy} onClick={library}>{tr('Choose from library')}</button>
  <button className="blue" disabled={busy||!picked||picked>100} onClick={start}>{tr('Use selected images')} ({picked})</button>
  <button disabled={busy||locked} onClick={settings}>{tr('Etsy settings')}</button></div></div>
- {rows.length?<div className="packStrip">{rows.map(r=><div key={r.id} data-tip={label(r)}><img loading="lazy" src={'/api/batch?thumb='+r.id} alt={label(r)}/>
- <button disabled={busy||!!pending} aria-label={say('Remove '+label(r))} onClick={()=>remove(r.id)}>×</button></div>)}</div>:
+ {rows.length?<div className="packStrip">{rows.map(r=><div key={r.id} data-tip={label(r)}><button className="packCover" aria-pressed={r.id===lead} aria-label={say('Show in mockup')+' · '+label(r)} disabled={busy||!!pending} onClick={()=>showDesign(r.id)}><img loading="lazy" src={'/api/batch?thumb='+r.id} alt=""/></button>
+ <button disabled={busy||!!pending} className="packRemove" aria-label={say('Remove '+label(r))} onClick={()=>remove(r.id)}>×</button></div>)}</div>:
  <p className="packEmpty">{tr('Select images in the library, then return here to build a product.')}</p>}
  <fieldset disabled={busy||!!pending}>
  <section><strong>{rows.length} {tr("designs ·")} {rows.filter(r=>r.alpha).length} {tr("transparent")}</strong>
  <Choice label="Product format" options={types} value={type} change={s=>{format(s);show(null)}}/>
  <small>{tr(({'Image set':'Original proportions','Clip art':'Requires transparent PNGs',Stickers:'Requires transparent PNGs','Digital paper':'Square','Wall art':'4 × 5','Greeting cards':'5 × 7','Phone wallpapers':'9 × 16','Desktop wallpapers':'16 × 9','Printable bookmarks':'1 × 3','Coloring pages':'17 × 22'} as Record<string,string>)[type])} {tr("· Fixed ratios crop from the center. Supply finished artwork.")}</small>
- <Choice label="Mockup" options={['Gallery','Frame','Card']} value={scene} change={s=>{style(s);show(null)}}/>
+ <Choice label="Mockup" options={['AI scene','Gallery','Frame','Card']} value={scene} change={s=>{style(s);show(null)}}/>
+ {realistic&&framedTypes.includes(type)&&<Choice label="Room" options={places} value={place} change={locate}/>}
+ {realistic?<small>{tr('The image generator creates a realistic scene for this product. Your original design is then placed in it unchanged.')}</small>:<small>{tr('Simple template. No image generator is used.')}</small>}
  {preview?<><img src={'data:image/jpeg;base64,'+preview.image} alt={tr("Product mockup")}/>
- {rows.length>1&&<small>{!preview.native?tr('Similarity tool unavailable'):preview.pairs.length?<>{tr('Review similar items by position')}: <bdi dir="ltr">{preview.pairs.map(p=>p.join(' & ')).join(', ')}</bdi></>:tr('No close matches detected')}</small>}</>:<div className="coverHint">{tr("Preview")} {tr(scene==='Gallery'?'up to nine designs':'the first design')}</div>}
- <button disabled={!rows.length} onClick={()=>perform('productPreview')}>{tr("Render mockup & check similarity")}</button>
+ {rows.length>1&&<small>{!preview.native?tr('Similarity tool unavailable'):preview.pairs.length?<>{tr('Review similar items by position')}: <bdi dir="ltr">{preview.pairs.map(p=>p.join(' & ')).join(', ')}</bdi></>:tr('No close matches detected')}</small>}</>:<div className="coverHint">{realistic?tr(sceneId?'The scene is ready. Show the design in it.':'No scene yet'):<>{tr("Preview")} {tr(scene==='Gallery'?'up to nine designs':'the first design')}</>}</div>}
+ {realistic&&!generator?<button onClick={models} disabled={locked}>{tr('Connect an image generator')}</button>:realistic&&<button className="primary" disabled={!rows.length} onClick={createScene}>{tr(sceneId?'Create another scene':'Create a realistic mockup')}</button>}
+ {(!realistic||sceneId)&&<button disabled={!rows.length} onClick={()=>perform('productPreview')}>{tr("Render mockup & check similarity")}</button>}
  </section>
  <section>
  <label>{tr("Listing title")}<input value={title} maxLength={140} onChange={e=>name(e.target.value)}/></label>
  <label>{tr("Description")}<textarea rows={3} value={description} onChange={e=>describe(e.target.value)}/></label>
  <label>{tr("Tags · up to 13")}<textarea rows={2} value={tags} onChange={e=>tag(e.target.value)}/></label>
  <label><input type="checkbox" checked={ai||generated} disabled={generated} onChange={e=>disclose(e.target.checked)}/> {tr("Include AI disclosure")}</label>
- <button className="primary" disabled={!rows.length||!title.trim()} onClick={()=>perform('productKit')}>{tr("Download seller kit")}</button>
+ <button className="primary" disabled={!rows.length||!title.trim()||realistic&&!sceneId} onClick={()=>perform('productKit')}>{tr("Download seller kit")}</button>
  <details><summary>{tr("Etsy shops (")}{stores.length})</summary>
  <small>{tr("Save Etsy API details in Settings. Authorize each seller account separately.")}</small>
  {stores.map(s=><button key={s.id} aria-pressed={selected===s.id} onClick={()=>select(s.id)}>{s.name} · {s.currency}</button>)}
@@ -78,7 +103,7 @@ export function ProductStudio({rows,version,label,remove,selected:picked,start,l
  <button onClick={()=>{url('');redirect('')}}>{tr("Cancel")}</button></>:<button onClick={()=>perform('connectEtsy')}>{tr("Connect another shop")}</button>}
  {shop&&<><label>{tr("Price in")} {shop.currency}<input inputMode="decimal" value={price} onChange={e=>cost(e.target.value)}/></label>
  <label>{tr("Etsy seller taxonomy ID")}<input inputMode="numeric" value={taxonomy} onChange={e=>category(e.target.value)}/></label>
- <button disabled={!rows.length||!price||!taxonomy||!title.trim()} onClick={()=>confirm('etsyDraft')}>{tr("Review draft for")} {shop.name}</button>
+ <button disabled={!rows.length||realistic&&!sceneId||!price||!taxonomy||!title.trim()} onClick={()=>confirm('etsyDraft')}>{tr("Review draft for")} {shop.name}</button>
  <button onClick={()=>confirm('removeShop')}>{tr("Disconnect")} {shop.name}</button></>}
  </details></section></fieldset>
  <div role="status">{busy?tr('Working…'):say(message)}

@@ -5,9 +5,10 @@ import {execFile} from 'node:child_process'
 import {existsSync} from 'node:fs'
 import {readFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
-export class ProductError extends Error{}
 const limit=20_000_000
-import {types} from './product-types.mjs'
+import {types,ProductError} from './product-types.mjs'
+import {placeDesign} from './mockup-scenes.mjs'
+export {ProductError}
 const formats={'Digital paper':[1,1],'Phone wallpapers':[9,16],'Desktop wallpapers':[16,9],'Wall art':[4,5],'Greeting cards':[5,7],'Printable bookmarks':[1,3],'Coloring pages':[17,22]}
 export async function similar(images){
  const bin=resolve('desktop/native/bin/ost-similar.exe')
@@ -49,7 +50,7 @@ export async function packs(files){
  return result
 }
 function check(items,product){
- if(!items.length||items.length>100||!types.includes(product?.type)||!['Gallery','Frame','Card'].includes(product.scene))throw new ProductError('Select 1–100 images and a product type.')
+ if(!items.length||items.length>100||!types.includes(product?.type)||!['AI scene','Gallery','Frame','Card'].includes(product.scene))throw new ProductError('Select 1–100 images and a product type.')
  if(['Clip art','Stickers'].includes(product.type)&&items.some(x=>!x.alpha))throw new ProductError('Select transparent PNG or WebP files for cutout products. Opaque photos cannot become transparent by changing the extension.')
 }
 export async function mockup(items,scene){
@@ -70,13 +71,19 @@ export async function mockup(items,scene){
  }
  return sharp(Buffer.from('<svg width="1600" height="1200" xmlns="http://www.w3.org/2000/svg">'+shapes+'</svg>')).composite(layers).jpeg({quality:92}).toBuffer()
 }
-export async function prepareProduct(items,product,preview=false){
+/** @param {any[]} items @param {any} product @param {boolean} [preview] @param {Buffer|null} [scene] */
+export async function prepareProduct(items,product,preview=false,scene=null){
  check(items,product)
+ if(product.scene==='AI scene'&&!scene)throw new ProductError('Create a realistic scene first.')
+ const sheet=['Clip art','Stickers'].includes(product.type)
+ // The chosen design leads the mockup. Buyer files keep their order.
+ const lead=Math.max(0,items.findIndex(x=>x.id&&x.id===product.coverId))
+ let shown=null
  const files=[],dims=[]
  let total=0
  const aspect=formats[product.type]
  for(const [i,item] of items.entries()){
-  if(preview&&i>=(product.scene==='Gallery'?9:1))break
+  if(preview&&(product.scene==='Gallery'||product.scene==='AI scene'&&sheet?i>=9:i!==lead))continue
   const input=sharp(item.path)
   const m=await input.metadata()
   let w=m.width,h=m.height
@@ -91,10 +98,12 @@ export async function prepareProduct(items,product,preview=false){
   total+=bytes.length
   if(total>5*limit)throw new ProductError('Reduce this set to under 100 MB.')
   const stem=String(item.exportName||item.original||item.name).replace(/\.[^.]+$/,'').replace(/[^a-z0-9_-]+/gi,'-').slice(0,50)||'design'
+  if(i===lead)shown=files.length
   files.push({name:String(i+1).padStart(3,'0')+'-'+stem+(png?'.png':'.jpg'),bytes})
   dims.push(w+' × '+h)
  }
- const cover=await mockup(files,product.scene)
+ const first=files[shown??0],ordered=product.scene==='Gallery'?files:[first,...files.filter(f=>f!==first)]
+ const cover=product.scene==='AI scene'?await placeDesign(scene,ordered,product.type):await mockup(ordered,product.scene)
  if(preview)return {cover,similar:await similar(items),native:existsSync(resolve('desktop/native/bin/ost-similar.exe'))}
  const downloads=await packs(files)
  const title=String(product.title||'').trim()

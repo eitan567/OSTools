@@ -394,13 +394,13 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  const [signedIn,setSignedIn]=useState(false)
  return <Modal title={tr("Settings")} close={()=>{if(!busy)close()}}>
  <nav>{settingsSections.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>show(t)}>{tr(t)}</button>)}</nav>
- <fieldset disabled={busy} className="fields" data-section={tab}>{tab==='Etsy'?<>{field('ETSY_KEY','Etsy keystring',true)}{field('ETSY_SECRET','Shared secret',true)}{field('ETSY_CALLBACK','Registered HTTPS redirect URL')}<small>{tr("Save first. Then open Etsy products → Etsy shops to authorize each account.")}</small></>:tab==='Workspace'?<>
- <label className="inlineCheck fullRow"><input type="checkbox" checked={s.showWelcome!=='off'} onChange={e=>change('showWelcome',e.target.checked?'on':'off')}/>{tr('Show at startup')}</label>
+ <fieldset disabled={busy} className="fields" data-section={tab}>{tab==='Etsy'?<>{field('ETSY_KEY','Etsy keystring',true)}{field('ETSY_SECRET','Shared secret',true)}<div className="fullRow">{field('ETSY_CALLBACK','Registered HTTPS redirect URL')}</div><small>{tr("Save first. Then open Etsy products → Etsy shops to authorize each account.")}</small></>:tab==='Workspace'?<>
  {choice('language','Language',['en','he'])}
  {choice('view','Default view',['Auto','Table','Gallery','Cards'])}
  {choice('density','Table spacing',['Comfortable','Compact'])}
  {choice('target','Minimum size (MP)',['4','6','8','12','16','24'])}
  <p>{tr("Auto uses a table on desktop and cards on small screens. The size threshold determines export readiness.")}</p>
+ <label className="inlineCheck fullRow"><input type="checkbox" checked={s.showWelcome!=='off'} onChange={e=>change('showWelcome',e.target.checked?'on':'off')}/>{tr('Show the welcome window at startup')}</label>
  </>:tab==='Creation'?<div className="studio">
  <Preferences source={current[1].id} image={current[1].model} value={studioOptions(s)} update={v=>change('studioDefaults',JSON.stringify(v))}/>
  <details className="stockPreview"><summary>{tr('Preview examples')}</summary>
@@ -1225,7 +1225,8 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <button disabled={busy} onClick={()=>picker.current?.click()}><Glyph k="import"/>{tr("Import files")}</button><button className="blue" disabled={busy} onClick={launchStudio}><Glyph k="create"/>{tr("Create images")}</button></div>}
  <input hidden multiple ref={picker} type="file" accept=".jpg,.jpeg,.png,.webp,.zip,.csv" onChange={e=>{run(Array.from(e.target.files||[]));e.target.value='';library()}}/>
  {hasCreations&&<div className="creationHost" hidden={!browsing}><Creations rows={generated} open={openFile} create={launchStudio} language={settings.language}/></div>}
- {etsyOpen&&<div className="creationHost" hidden={!selling}><ProductStudio Choice={Choice} lock={lockPack} rows={packed} version={packVersion} request={request}
+ {etsyOpen&&<div className="creationHost" hidden={!selling}><ProductStudio Choice={Choice} lock={lockPack} rows={packed} version={packVersion} request={request} approve={approve} models={()=>edit('AI models')}
+  generator={generatorReady&&generator!=='Flow'?generator+' / '+displayModel(imageModel):''} source={{provider:generator,model:imageModel}}
   label={labelOf} remove={id=>setPack(old=>old.filter(x=>x!==id))} selected={chosen.length} start={startProduct} library={()=>setTab('')} settings={()=>edit('Etsy')} locked={busy||!!queue.count}/></div>}
  {browsing||selling?null:creating?<div className="composer">
  <div className="composeInner">
