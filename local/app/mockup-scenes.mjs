@@ -1,3 +1,6 @@
+// DISABLED, kept on request: the app no longer uses this file.
+// It asked the generator for an empty scene and placed the design there in code.
+// Mockups now come whole from the image generator. See mockup-prompts.mjs.
 import sharp from 'sharp'
 import {ProductError} from './product-types.mjs'
 

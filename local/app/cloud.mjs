@@ -103,7 +103,7 @@ async function imageRequest(provider,model,method,body,env,send){
  const vertex=provider==='Vertex', express=provider==='VertexExpress'
  const open=provider==='OpenAI'
  if(open&&!env.OPENAI_API_KEY?.trim())throw new CloudError('Configure the OpenAI API key in Settings.')
- const {url,headers}=open?{url:'https://api.openai.com/v1/images/generations',headers:{'Content-Type':'application/json',Authorization:'Bearer '+env.OPENAI_API_KEY.trim()}}:await googleEndpoint(provider,model,model==='gemini-nano-banana-3'?{...env,GOOGLE_CLOUD_LOCATION:'global'}:env)
+ const {url,headers}=open?{url:'https://api.openai.com/v1/images/'+(method==='edit'?'edits':'generations'),headers:{'Content-Type':'application/json',Authorization:'Bearer '+env.OPENAI_API_KEY.trim()}}:await googleEndpoint(provider,model,model==='gemini-nano-banana-3'?{...env,GOOGLE_CLOUD_LOCATION:'global'}:env)
  let response
  try{
   response=await send(open?url:url+':'+method,{method:'POST',headers,body:JSON.stringify(body),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(180000)})
@@ -116,7 +116,10 @@ async function imageRequest(provider,model,method,body,env,send){
   return Buffer.from(data,'base64')
  }catch{throw new CloudError('No usable image returned. Check the prompt, model and safety filters.')}
 }
-export async function createImage(provider,model,prompt,ratio,resolution,env=process.env,send=fetch){
+/** References are JPEG buffers the generator edits or combines. */
+export async function createImage(provider,model,prompt,ratio,resolution,env=process.env,send=fetch,references=[]){
+ if(!Array.isArray(references)||references.length>8||references.some(b=>!Buffer.isBuffer(b)||!b.length||b.length>6e6))throw new CloudError('Check the reference images.')
+ const inline=references.map(b=>'data:image/jpeg;base64,'+b.toString('base64'))
  const selected=resolveImage(env.provider,provider,model)
  provider=selected.provider
  model=selected.model
@@ -130,12 +133,12 @@ export async function createImage(provider,model,prompt,ratio,resolution,env=pro
   if(!process.env.OST_DESKTOP||!['Codex CLI','Antigravity CLI'].includes(provider))throw new CloudError('Unsupported CLI generator.')
   const {agyImage,codexImage}=await import('./cli.mjs')
   const render=provider==='Codex CLI'?codexImage:agyImage
-  try{return await render(prompt,ratio,resolution,model)}
+  try{return await render(prompt,ratio,resolution,model,references)}
   catch{throw new CloudError(provider+' did not return one valid new image. Check CLI access, artifacts and quota before retrying.')}
  }
- if(adapter.protocol==='fal')return falImage(model,prompt,ratio,resolution,env,send)
- if(provider==='OpenAI')return imageRequest(provider,model,'generate',{model,prompt:prompt.trim(),size:openSize(ratio,resolution),n:1,output_format:'jpeg',output_compression:100},env,send)
- return imageRequest(provider,model,'generateContent',{contents:[{role:'user',parts:[{text:prompt.trim()}]}],generationConfig:{responseModalities:['TEXT','IMAGE'],imageConfig:{aspectRatio:ratio,imageSize:resolution}}},env,send)
+ if(adapter.protocol==='fal')return falImage(model,prompt,ratio,resolution,env,send,inline)
+ if(provider==='OpenAI')return imageRequest(provider,model,inline.length?'edit':'generate',{...(inline.length?{images:inline.map(image_url=>({image_url}))}:{}),model,prompt:prompt.trim(),size:openSize(ratio,resolution),n:1,output_format:'jpeg',output_compression:100},env,send)
+ return imageRequest(provider,model,'generateContent',{contents:[{role:'user',parts:[{text:prompt.trim()},...references.map(b=>({inlineData:{mimeType:'image/jpeg',data:b.toString('base64')}}))]}],generationConfig:{responseModalities:['TEXT','IMAGE'],imageConfig:{aspectRatio:ratio,imageSize:resolution}}},env,send)
 }
 export async function enlargeImage(bytes,factor,env=process.env,send=fetch){
  requireRole('Vertex','image',env)
@@ -172,13 +175,13 @@ export function parsePlan(obj,{ideas,variants}){
 }
 
 // The sync endpoint returns a data URI. Never forward credentials to media URLs.
-async function falImage(model,prompt,ratio,resolution,env,send){
+async function falImage(model,prompt,ratio,resolution,env,send,inline=[]){
  const key=(env.FAL_API_KEY||env.FAL_KEY||'').trim()
  if(!key)throw new CloudError('Add a fal.ai key in Settings → AI models.')
- const input={prompt:prompt.trim(),num_images:1,sync_mode:true,output_format:'jpeg',aspect_ratio:ratio,resolution,limit_generations:true}
+ const input={prompt:prompt.trim(),num_images:1,sync_mode:true,output_format:'jpeg',aspect_ratio:ratio,resolution,limit_generations:true,...(inline.length?{image_urls:inline}:{})}
  let response
  try{
-  response=await send('https://fal.run/'+model,{method:'POST',headers:{Authorization:'Key '+key,'Content-Type':'application/json'},body:JSON.stringify(input),redirect:'error',signal:AbortSignal.timeout(420000)})
+  response=await send('https://fal.run/'+model+(inline.length?'/edit':''),{method:'POST',headers:{Authorization:'Key '+key,'Content-Type':'application/json'},body:JSON.stringify(input),redirect:'error',signal:AbortSignal.timeout(420000)})
  }catch{throw new CloudError('fal.ai connection interrupted. Check request history before retrying.')}
  if(!response.ok)throw new CloudError('fal.ai HTTP '+response.status+' · '+({401:'Check your fal.ai API key.',402:'Check fal.ai balance.',403:'Check key permissions and balance.',422:'Check prompt and model options.',429:'Rate limit reached.'}[response.status]||'Check request history before retrying.'))
  try{

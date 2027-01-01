@@ -7,7 +7,8 @@ import {readFile} from 'node:fs/promises'
 import {resolve} from 'node:path'
 const limit=20_000_000
 import {types,ProductError} from './product-types.mjs'
-import {placeDesign} from './mockup-scenes.mjs'
+// DISABLED, kept on request: import {placeDesign} from './mockup-scenes.mjs'
+import {sheetTypes,maxReferences} from './mockup-prompts.mjs'
 export {ProductError}
 const formats={'Digital paper':[1,1],'Phone wallpapers':[9,16],'Desktop wallpapers':[16,9],'Wall art':[4,5],'Greeting cards':[5,7],'Printable bookmarks':[1,3],'Coloring pages':[17,22]}
 export async function similar(images){
@@ -50,7 +51,7 @@ export async function packs(files){
  return result
 }
 function check(items,product){
- if(!items.length||items.length>100||!types.includes(product?.type)||!['AI scene','Gallery','Frame','Card'].includes(product.scene))throw new ProductError('Select 1–100 images and a product type.')
+ if(!items.length||items.length>100||!types.includes(product?.type)||!['AI mockup','Gallery','Frame','Card'].includes(product.scene))throw new ProductError('Select 1–100 images and a product type.')
  if(['Clip art','Stickers'].includes(product.type)&&items.some(x=>!x.alpha))throw new ProductError('Select transparent PNG or WebP files for cutout products. Opaque photos cannot become transparent by changing the extension.')
 }
 export async function mockup(items,scene){
@@ -71,26 +72,42 @@ export async function mockup(items,scene){
  }
  return sharp(Buffer.from('<svg width="1600" height="1200" xmlns="http://www.w3.org/2000/svg">'+shapes+'</svg>')).composite(layers).jpeg({quality:92}).toBuffer()
 }
-/** @param {any[]} items @param {any} product @param {boolean} [preview] @param {Buffer|null} [scene] */
-export async function prepareProduct(items,product,preview=false,scene=null){
+// The largest centred area with the product's proportions, as in the buyer's file.
+function area(w,h,aspect){
+ const [a,b]=aspect,unit=Math.floor(Math.min(w/a,h/b))
+ if(unit<1)throw new ProductError('Source too small for this aspect ratio.')
+ return [unit*a,unit*b]
+}
+const leadIndex=(items,product)=>Math.max(0,items.findIndex(x=>x.id&&x.id===product.coverId))
+/** What the image generator receives: the design as the buyer gets it, reduced for upload. @param {any[]} items @param {any} product */
+export async function mockupReferences(items,product){
  check(items,product)
- if(product.scene==='AI scene'&&!scene)throw new ProductError('Create a realistic scene first.')
- const sheet=['Clip art','Stickers'].includes(product.type)
+ const lead=items[leadIndex(items,product)],aspect=formats[product.type]
+ const chosen=sheetTypes.includes(product.type)?[lead,...items.filter(x=>x!==lead)].slice(0,maxReferences):[lead]
+ return Promise.all(chosen.map(async item=>{
+  const upright=await sharp(item.path).rotate().flatten({background:'white'}).toBuffer({resolveWithObject:true})
+  const [w,h]=aspect?area(upright.info.width,upright.info.height,aspect):[upright.info.width,upright.info.height]
+  const cut=aspect?await sharp(upright.data).resize(w,h,{fit:'cover',position:'centre'}).toBuffer():upright.data
+  return sharp(cut).resize(2048,2048,{fit:'inside',withoutEnlargement:true}).toColourspace('srgb').jpeg({quality:93,chromaSubsampling:'4:4:4'}).toBuffer()
+ }))
+}
+/** @param {any[]} items @param {any} product @param {boolean} [preview] @param {Buffer|null} [made] The mockup returned by the image generator. */
+export async function prepareProduct(items,product,preview=false,made=null){
+ check(items,product)
+ if(product.scene==='AI mockup'&&!made)throw new ProductError('Create a realistic mockup first.')
  // The chosen design leads the mockup. Buyer files keep their order.
- const lead=Math.max(0,items.findIndex(x=>x.id&&x.id===product.coverId))
+ const lead=leadIndex(items,product)
  let shown=null
  const files=[],dims=[]
  let total=0
  const aspect=formats[product.type]
  for(const [i,item] of items.entries()){
-  if(preview&&(product.scene==='Gallery'||product.scene==='AI scene'&&sheet?i>=9:i!==lead))continue
+  if(preview&&(product.scene==='Gallery'?i>=9:i!==lead))continue
   const input=sharp(item.path)
   const m=await input.metadata()
   let w=m.width,h=m.height
   if(aspect){
-   const [a,b]=aspect,unit=Math.floor(Math.min(w/a,h/b))
-   if(unit<1)throw new ProductError('Source too small for this aspect ratio.')
-   w=unit*a;h=unit*b
+   ;[w,h]=area(w,h,aspect)
    input.resize(w,h,{fit:'cover',position:'centre'})
   }
   const png=!!item.alpha
@@ -103,7 +120,8 @@ export async function prepareProduct(items,product,preview=false,scene=null){
   dims.push(w+' × '+h)
  }
  const first=files[shown??0],ordered=product.scene==='Gallery'?files:[first,...files.filter(f=>f!==first)]
- const cover=product.scene==='AI scene'?await placeDesign(scene,ordered,product.type):await mockup(ordered,product.scene)
+ // DISABLED, kept on request: const cover=product.scene==='AI scene'?await placeDesign(scene,ordered,product.type):await mockup(ordered,product.scene)
+ const cover=product.scene==='AI mockup'?await sharp(made,{limitInputPixels:100000000}).rotate().flatten({background:'white'}).jpeg({quality:95,chromaSubsampling:'4:4:4'}).toBuffer():await mockup(ordered,product.scene)
  if(preview)return {cover,similar:await similar(items),native:existsSync(resolve('desktop/native/bin/ost-similar.exe'))}
  const downloads=await packs(files)
  const title=String(product.title||'').trim()
