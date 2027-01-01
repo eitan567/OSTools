@@ -737,7 +737,9 @@ html[dir=rtl] .desk .foot .aboutBadge{direction:ltr;border-left:0;border-right:1
 .desk .shotActions{display:flex;flex-wrap:wrap;gap:6px}
 .desk .shotActions button,.desk .shotsHead button{min-height:28px;padding:3px 9px;border:1px solid #414d60;border-radius:5px}
 .etsySetup,.etsyConnect{display:grid;gap:10px;justify-items:start;min-width:0}
-.etsySetup{border-top:1px solid var(--edge);padding-top:14px}
+.etsyDeveloper{width:100%;border-top:1px solid var(--edge);padding-top:12px}
+.etsyDeveloper[open]{display:grid;gap:12px}
+.etsyDeveloper .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
 .etsySetup>label,.etsyConnect>input,.etsyConnect>details,.etsyConnect>details>input{width:100%}
 .etsySetup small{white-space:normal}
 .etsySetup .copyRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}

@@ -325,9 +325,10 @@ function FlowDialog({step,analysis}:{step:FlowStep,analysis:string}){
  </Modal>
 }
 function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck}:{initial:string,check:Check|null,reportCheck:(c:Check|null)=>void,settings:Settings,keysSet:string[],persist:(s:Settings)=>Promise<void>,close:()=>void}){
- const [s,set]=useState(settings),[tab,show]=useState(initial),[err,warn]=useState(''),[busy,wait]=useState(false)
+ // example.com was only a stand-in address, so it opens as the automatic connection.
+ const [s,set]=useState<Settings>(/^https:\/\/(www\.)?example\.com\b/.test(settings.ETSY_CALLBACK||'')?{...settings,ETSY_CALLBACK:''}:settings),[tab,show]=useState(initial),[err,warn]=useState(''),[busy,wait]=useState(false)
  const [dirty,mark]=useState(false)
- const [ownAddress,useOwn]=useState(!!settings.ETSY_CALLBACK),[copied,copy]=useState(false)
+ const [ownAddress,useOwn]=useState(!!s.ETSY_CALLBACK),[developer,showDeveloper]=useState(!['ETSY_KEY','ETSY_SECRET'].every(k=>keysSet.includes(k))),[copied,copy]=useState(false)
  const roles=modelOptions(s)
  const current:Binding[]=assignments(s,roles)
  const shelf:{names:string[],rows:Binding[]}=inventory(s,current,keysSet)
@@ -397,7 +398,10 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  const [signedIn,setSignedIn]=useState(false)
  return <Modal title={tr("Settings")} close={()=>{if(!busy)close()}}>
  <nav>{settingsSections.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>show(t)}>{tr(t)}</button>)}</nav>
- <fieldset disabled={busy} className="fields" data-section={tab}>{tab==='Etsy'?<>{field('ETSY_KEY','Etsy keystring',true)}{field('ETSY_SECRET','Shared secret',true)}<div className="fullRow etsySetup">
+ <fieldset disabled={busy} className="fields" data-section={tab}>{tab==='Etsy'?<><div className="fullRow etsySetup">
+ <EtsyConnect list request={request} prepare={async()=>{await persist(s);mark(false)}} disabled={['ETSY_KEY','ETSY_SECRET'].some(k=>!s[k]?.trim()&&!keysSet.includes(k))} label="Connect Etsy shop"/>
+ <details className="etsyDeveloper" open={developer} onToggle={e=>showDeveloper(e.currentTarget.open)}><summary>{tr('Developer settings · set once')}</summary>
+ <div className="pair">{field('ETSY_KEY','Etsy keystring',true)}{field('ETSY_SECRET','Shared secret',true)}</div>
  {ownAddress?<>{field('ETSY_CALLBACK','Registered HTTPS redirect URL')}
  <small>{tr('With your own address, each new shop needs one copy and paste. The automatic connection does not.')}</small>
  <button type="button" onClick={()=>{useOwn(false);change('ETSY_CALLBACK','')}}>{tr('Switch to automatic connection')}</button></>:<>
@@ -407,8 +411,7 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  <button type="button" onClick={()=>navigator.clipboard.writeText(localCallback).then(()=>copy(true)).catch(()=>{})}>{tr(copied?'Copied':'Copy')}</button>
  <a target="_blank" rel="noreferrer" href="https://www.etsy.com/developers/your-apps">{tr('Open my Etsy apps')} ↗</a></div>
  <button type="button" className="quiet" onClick={()=>useOwn(true)}>{tr('Etsy does not accept this address? Use your own')}</button></>}
- <EtsyConnect request={request} prepare={async()=>{await persist(s);mark(false)}} label="Save and connect shop"/>
- </div></>:tab==='Workspace'?<>
+ </details></div></>:tab==='Workspace'?<>
  {choice('language','Language',['en','he'])}
  {choice('view','Default view',['Auto','Table','Gallery','Cards'])}
  {choice('density','Table spacing',['Comfortable','Compact'])}

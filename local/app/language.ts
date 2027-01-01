@@ -904,7 +904,7 @@ const he:Record<string,string>={
  "The page itself may be empty or show an error. Only its address matters. It works once, for ten minutes.": "הדף עצמו עשוי להיות ריק או להציג שגיאה. רק הכתובת שלו חשובה. היא תקפה לפעם אחת, למשך עשר דקות.",
  "The browser did not open, or a different Etsy account is needed": "הדפדפן לא נפתח, או שנדרש חשבון Etsy אחר",
  "Connect Etsy shop": "חיבור חנות Etsy",
- "Save and connect shop": "שמירה וחיבור החנות",
+ "Developer settings · set once": "הגדרות מפתח · פעם אחת בלבד",
  "Each shop is connected once and stays connected. Used at least every 90 days, it never asks again.": "כל חנות מחוברת פעם אחת. החיבור נשמר כל עוד יוצרים טיוטה לפחות פעם ב־90 יום.",
  "With your own address, each new shop needs one copy and paste. The automatic connection does not.": "עם כתובת משלך נדרשת העתקה והדבקה אחת לכל חנות חדשה. בחיבור האוטומטי אין בכך צורך.",
  "Switch to automatic connection": "מעבר לחיבור אוטומטי",
