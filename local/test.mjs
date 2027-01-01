@@ -153,7 +153,7 @@ try{
  const {sceneId}=await drawn.json()
  const staged=await post({action:'productPreview',ids:[asset.id],product:{...wall,sceneId,coverId:asset.id}})
  assert.equal(staged.status,200)
- assert.equal((await sharp(Buffer.from((await staged.json()).image,'base64')).metadata()).width,1600)
+ assert.equal((await sharp(Buffer.from((await staged.json()).image,'base64')).metadata()).width,2000)
  assert.equal((await post({action:'productKit',ids:[asset.id],product:{...wall,sceneId}})).status,200)
  assert(!(await post({action:'productPreview',ids:[asset.id],product:{...wall,sceneId:'../batch'}})).ok)
  console.log('PASS generated product scene')

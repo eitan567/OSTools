@@ -16,19 +16,28 @@ test('a design is placed in perspective, with no placeholder colour left',async(
  const result=await placeDesign(scene,[{bytes:await art(800,1000)}],'Wall art')
  if(process.env.MOCK_OUT){await writeFile(process.env.MOCK_OUT+'/mock-scene.jpg',scene);await writeFile(process.env.MOCK_OUT+'/mock-wall.jpg',result)}
  const {data,info}=await sharp(result).raw().toBuffer({resolveWithObject:true})
- const at=(x,y)=>[...data.subarray((y*info.width+x)*3,(y*info.width+x)*3+3)]
+ const zoom=info.width/1600
+ const at=(a,b)=>{const x=Math.round(a*zoom),y=Math.round(b*zoom);return [...data.subarray((y*info.width+x)*3,(y*info.width+x)*3+3)]}
+ assert.equal(info.width,2000)
  const top=([r,g,b])=>r>150&&g>130&&b<110?'yellow':r>g&&r>b?'red':g>b?'green':'blue'
  assert.deepEqual([at(660,300),at(900,300),at(660,620),at(900,620)].map(top),['red','green','blue','yellow'])
  let left=0
- for(let i=0;i<data.length;i+=3)if(Math.min(data[i],data[i+2])-data[i+1]>58)left++
+ // The red and blue quarters blend to a dull purple where they meet (up to 75). The placeholder is far above that.
+ for(let i=0;i<data.length;i+=3)if(Math.min(data[i],data[i+2])-data[i+1]>90)left++
  assert(left<40,'placeholder pixels left: '+left)
- const original=await sharp(scene).raw().toBuffer()
- const same=(40*1600+40)*3
- assert(Math.abs(original[same]-data[same])<4)
+ // The warm frame has no pink edge: blue stays below green around the whole opening.
+ let pink=0
+ for(const [x,y] of [[559,400],[556,500],[994,400],[992,600],[780,168],[780,758]])for(let d=-9;d<=9;d++){
+  const [r,g,b]=Math.abs(y-168)<9||Math.abs(y-758)<9?at(x,y+d):at(x+d,y)
+  if(Math.min(r,b)-g>22&&b<150)pink++
+ }
+ assert.equal(pink,0)
+ const original=await sharp(scene).raw().toBuffer(),[wall]=at(40,40)
+ assert(Math.abs(original[(40*1600+40)*3]-wall)<4)
 })
 test('a design with other proportions gets a white mat and is not cropped',async()=>{
  const {data,info}=await sharp(await placeDesign(await room(frame),[{bytes:await art(1200,600)}],'Wall art')).raw().toBuffer({resolveWithObject:true})
- const p=(230*info.width+780)*3
+ const p=(Math.round(230*info.width/1600)*info.width+Math.round(780*info.width/1600))*3
  assert(Math.min(data[p],data[p+1],data[p+2])>190)
 })
 test('scenes without one clear surface are rejected',async()=>{

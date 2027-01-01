@@ -11,7 +11,7 @@ const places={
  Nursery:'a cozy nursery above a wooden dresser with soft toys and a woven basket',
  Cafe:'a stylish cafe wall above a small table with two chairs and warm pendant light'
 }
-const framed=place=>shape=>'One '+shape+' picture in a slim natural oak frame hangs at a realistic size on the wall of '+places[place]+'. The whole artwork area inside the frame is the placeholder. The frame fills about a third of the image height.'
+const framed=place=>shape=>'One '+shape+' picture in a slim natural oak frame hangs on the wall of '+places[place]+'. The camera stands back so the furniture below is fully visible. The frame is modest in size: its outer height is about 30 percent of the image height and its width is at most one third of the furniture width. It hangs centered above the furniture at eye level, with a natural gap below it and generous empty wall above and around it. The whole artwork area inside the frame is the placeholder.'
 const table=text=>()=>text
 const products={
  'Image set':{framed:true},'Wall art':{framed:true},'Digital paper':{fit:'cover',shape:'square',text:table('A square sheet of scrapbook paper lies flat on a craft table beside scissors, ribbon, washi tape and wrapped gifts. The whole top side of the sheet is the placeholder. Slightly angled view from above.')},
@@ -91,7 +91,10 @@ async function designFor(files,type,w,h){
  return sharp(flat().input).composite([{input:inner}]).removeAlpha().raw().toBuffer()
 }
 export async function placeDesign(scene,files,type){
- const {data,info}=await sharp(scene,{limitInputPixels:100000000}).rotate().flatten({background:'white'}).resize(2400,2400,{fit:'inside',withoutEnlargement:true}).toColourspace('srgb').removeAlpha().raw().toBuffer({resolveWithObject:true})
+ // Some generators return small images. Enlarge the scene first so the design itself stays sharp.
+ const source=await sharp(scene,{limitInputPixels:100000000}).metadata()
+ const edge=Math.max(2000,Math.min(2400,Math.max(source.width,source.height)))
+ const {data,info}=await sharp(scene,{limitInputPixels:100000000}).rotate().flatten({background:'white'}).resize(edge,edge,{fit:'inside'}).toColourspace('srgb').removeAlpha().raw().toBuffer({resolveWithObject:true})
  const {width:w,height:h}=info
  const {quad,pixels}=await findSurface(data,w,h)
  const far=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
@@ -104,26 +107,53 @@ export async function placeDesign(scene,files,type){
  const bright=levels[Math.floor(levels.length*.9)]
  const soften=b=>sharp(b,{raw:{width:w,height:h,channels:1}}).blur(Math.max(2,Math.min(aw,ah)/40)).extractChannel(0).raw().toBuffer()
  const [sw,sv]=await Promise.all([soften(weight),soften(value)])
- let strength=0
- for(const p of pixels)strength+=Math.min(data[p*3],data[p*3+2])-data[p*3+1]
- strength/=pixels.length
- const near=Buffer.alloc(w*h)
- for(const p of pixels){const x=p%w,y=(p-x)/w;for(let j=Math.max(0,y-3);j<=Math.min(h-1,y+3);j+=3)for(let i=Math.max(0,x-3);i<=Math.min(w-1,x+3);i+=3)near[j*w+i]=1}
  const m=inverse(quad),out=Buffer.from(data)
- for(let p=0;p<w*h;p++){
-  if(!near[p])continue
-  const r=data[p*3],g=data[p*3+1],b=data[p*3+2]
-  const a=Math.max(0,Math.min(1,(Math.min(r,b)-g-10)/(strength*.72)))
-  if(!a)continue
+ // Edge pixels mix the placeholder with the frame. Rebuild them from the nearest clean colour on each side.
+ const reach=Math.ceil(w/600),part=new Uint8Array(w*h)
+ const neighbours=p=>{const x=p%w;return [x?p-1:-1,x<w-1?p+1:-1,p>=w?p-w:-1,p<w*(h-1)?p+w:-1]}
+ for(const p of pixels)part[p]=1
+ let inner=pixels.filter(p=>neighbours(p).some(n=>n<0||!part[n])),outer=inner
+ const band=[]
+ for(const p of inner){part[p]=2;band.push(p)}
+ for(let step=1;step<reach;step++){
+  const next=[]
+  for(const p of inner)for(const n of neighbours(p))if(n>=0&&part[n]===1){part[n]=2;next.push(n);band.push(n)}
+  inner=next
+ }
+ for(let step=0;step<=reach;step++){
+  const next=[]
+  for(const p of outer)for(const n of neighbours(p))if(n>=0&&!part[n]){part[n]=2;next.push(n);band.push(n)}
+  outer=next
+ }
+ const spread=side=>{
+  const from=new Map()
+  let front=[]
+  for(const p of band){const n=neighbours(p).find(n=>n>=0&&part[n]===side);if(n!==undefined){from.set(p,n);front.push(p)}}
+  while(front.length){
+   const next=[]
+   for(const p of front)for(const n of neighbours(p))if(n>=0&&part[n]===2&&!from.has(n)){from.set(n,from.get(p));next.push(n)}
+   front=next
+  }
+  return from
+ }
+ const inside=spread(1),outside=spread(0)
+ const lightAt=p=>Math.max(.3,Math.min(1.06,(sw[p]>8?sv[p]/sw[p]*255:bright)/bright))
+ function paint(p,cover,light,behind){
   const x=p%w+.5,y=Math.floor(p/w)+.5,z=m[6]*x+m[7]*y+m[8]
   const u=Math.max(0,Math.min(aw-1.001,(m[0]*x+m[1]*y+m[2])/z*aw-.5)),v=Math.max(0,Math.min(ah-1.001,(m[3]*x+m[4]*y+m[5])/z*ah-.5))
   const ix=Math.floor(u),iy=Math.floor(v),fx=u-ix,fy=v-iy,o=(iy*aw+ix)*3
-  const light=sw[p]>8?Math.max(.5,Math.min(1.06,sv[p]/sw[p]*255/bright)):1
-  const spill=[bright,0,bright]
   for(let c=0;c<3;c++){
    const sample=(art[o+c]*(1-fx)+art[o+3+c]*fx)*(1-fy)+(art[o+aw*3+c]*(1-fx)+art[o+aw*3+3+c]*fx)*fy
-   out[p*3+c]=Math.max(0,Math.min(255,Math.round(sample*light*a+Math.max(0,data[p*3+c]-spill[c]*a)*(a<1?1:0))))
+   out[p*3+c]=Math.max(0,Math.min(255,Math.round(sample*light*cover+(cover<1?data[behind*3+c]*(1-cover):0))))
   }
+ }
+ for(const p of pixels)if(part[p]===1)paint(p,1,lightAt(p),0)
+ for(const p of band){
+  const k=inside.get(p),f=outside.get(p)
+  if(k===undefined||f===undefined)continue
+  let top=0,size=0
+  for(let c=0;c<3;c++){const d=data[k*3+c]-data[f*3+c];top+=(data[p*3+c]-data[f*3+c])*d;size+=d*d}
+  paint(p,Math.max(0,Math.min(1,top/size)),lightAt(k),f)
  }
  return sharp(out,{raw:{width:w,height:h,channels:3}}).jpeg({quality:93,chromaSubsampling:'4:4:4'}).toBuffer()
 }
