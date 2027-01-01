@@ -697,3 +697,16 @@ html[dir=rtl] .desk .foot .aboutBadge{direction:ltr;border-left:0;border-right:1
 .shell .desk .creationWarning span{flex:1 1 260px}
 .shell .desk .creationWarning button{color:inherit;border:1px solid #947546;padding:5px 10px}
 .shell .jobNotice.partial{background:#342d21;color:#ffe3b2}
+
+/* Etsy workspace */
+.desk .productStudio{max-width:1080px;margin:auto;padding:14px 18px 24px}
+.desk .productStudio .creationHead>div{display:flex;flex-wrap:wrap;gap:6px}
+.desk .packStrip{display:flex;flex-wrap:wrap;gap:8px;max-height:190px;overflow:auto;margin:0 0 14px}
+.desk .packStrip>div{position:relative;width:84px;height:84px;flex:none}
+.desk .packStrip img{width:100%;height:100%;max-height:none;object-fit:cover;border-radius:6px}
+.desk .packStrip button{position:absolute;inset-block-start:3px;inset-inline-end:3px;width:24px;height:24px;min-height:0;padding:0;line-height:1;background:#10151dd9;color:white}
+.desk .packEmpty{padding:18px;margin:0 0 14px;border:1px dashed var(--edge);border-radius:8px;color:var(--muted);text-align:center}
+.desk .productStudio :is(input:not([type=checkbox]),textarea,.choice>button,section>button:not(.primary)){border:1px solid #414d60;border-radius:5px;background:#121821;padding:8px 10px}
+.desk .productStudio .creationHead button:not(.blue){border:1px solid #414d60}
+.desk .productStudio section{border-color:var(--edge);border-radius:8px}
+.desk .productStudio fieldset{margin:0}

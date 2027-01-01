@@ -262,7 +262,6 @@ dialog .options{max-height:min(180px,36dvh)}
   .detailLayout .large{position:static;max-height:80dvh}
 }
 
-dialog:has(.productStudio){width:min(94vw,930px)}
 .productStudio fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));border:none;gap:20px;padding:0;min-width:0}
 .productStudio section,.productStudio details[open],.productStudio label{display:grid;align-content:start;gap:10px;min-width:0;overflow:visible}
 .productStudio section{padding:14px;background:transparent;border:1px solid #91a7aa55;border-radius:14px}

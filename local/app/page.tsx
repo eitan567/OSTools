@@ -394,7 +394,7 @@ function SettingsPanel({initial,settings,keysSet,persist,close,check,reportCheck
  const [signedIn,setSignedIn]=useState(false)
  return <Modal title={tr("Settings")} close={()=>{if(!busy)close()}}>
  <nav>{settingsSections.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>show(t)}>{tr(t)}</button>)}</nav>
- <fieldset disabled={busy} className="fields" data-section={tab}>{tab==='Etsy'?<>{field('ETSY_KEY','Etsy keystring',true)}{field('ETSY_SECRET','Shared secret',true)}{field('ETSY_CALLBACK','Registered HTTPS redirect URL')}<small>{tr("Save first. Select designs → Etsy products → Etsy shops to authorize each account.")}</small></>:tab==='Workspace'?<>
+ <fieldset disabled={busy} className="fields" data-section={tab}>{tab==='Etsy'?<>{field('ETSY_KEY','Etsy keystring',true)}{field('ETSY_SECRET','Shared secret',true)}{field('ETSY_CALLBACK','Registered HTTPS redirect URL')}<small>{tr("Save first. Then open Etsy products → Etsy shops to authorize each account.")}</small></>:tab==='Workspace'?<>
  <label className="inlineCheck fullRow"><input type="checkbox" checked={s.showWelcome!=='off'} onChange={e=>change('showWelcome',e.target.checked?'on':'off')}/>{tr('Show at startup')}</label>
  {choice('language','Language',['en','he'])}
  {choice('view','Default view',['Auto','Table','Gallery','Cards'])}
@@ -744,7 +744,8 @@ function Creations({rows,open,create,language}:{rows:Row[],open:(row:Row)=>void,
 }
 
 function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,settings:Settings,keysSet:string[],persist:(s:Settings)=>Promise<void>,logout:()=>void}){
- const [products,openProducts]=useState(false),[packing,lockPack]=useState(false)
+ const [packing,lockPack]=useState(false)
+ const [etsyOpen,setEtsyOpen]=useState(false),[pack,setPack]=useState<string[]>([]),[packVersion,renewPack]=useState(0)
  const [rows,setRows]=useState<Row[]>([]),[selected,setSelected]=useState<string[]>([]),[filter,setFilter]=useState('All')
  const [message,note]=useState(''),[busy,setBusy]=useState(false)
  const {provider}=settings,model=unassigned(settings,'vision')||unassigned(settings,'metadata')?'':settings.model,target=Number(settings.target),size=Number(settings.size)
@@ -775,16 +776,17 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  const [history,setHistory]=useState<string[]>([])
  const find=useRef<HTMLInputElement>(null)
  useEffect(()=>{if(message)setHistory(h=>[...h.slice(-99),message])},[message])
- const creating=tab==='creation',browsing=tab==='creations'
+ const creating=tab==='creation',browsing=tab==='creations',selling=tab==='etsy'
  const [hasCreations,setHasCreations]=useState(false)
  const [fromCreations,setFromCreations]=useState<string[]>([])
  const generated=useMemo(()=>rows.filter(row=>row.generated),[rows])
  function browseCreations(){setHasCreations(true);setTab('creations')}
  const active=rows.find(r=>r.id===tab)
+ const packed=useMemo(()=>rows.filter(r=>pack.includes(r.id)),[rows,pack])
  const fitColumns=useMemo(()=>view==='Table'&&typeof document!=='undefined'
   ?columnLayout(visible,settings.density==='Compact',status):undefined,
   [rows,filter,query,target,view,settings.density,settings.language])
- const {shown,scope,scroller,pageKey,controls,pages,modes}=useLibraryNavigation(visible,view,filter,query,creating||browsing||!!active,settings.density,settings.libraryNavigation,value=>persist({libraryNavigation:value}),note,fitColumns)
+ const {shown,scope,scroller,pageKey,controls,pages,modes}=useLibraryNavigation(visible,view,filter,query,creating||browsing||selling||!!active,settings.density,settings.libraryNavigation,value=>persist({libraryNavigation:value}),note,fitColumns)
  const all=scope.length>0&&scope.every(r=>selected.includes(r.id))
  async function run(files:File[]=[]){
   if(busy)return
@@ -1158,7 +1160,18 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
   {icon:'create',label:model.trim()?'Analyze':'Set up AI',hint:model.trim()?'Generate titles, keywords and categories from image previews':'Manage AI connections',disabled:busy||(!model.trim()?!!queue.count:!rows.length),run:()=>model.trim()?processSelected('cloud'):edit('AI models')},
   {icon:'upscale',label:'Upscale',hint:tr('Upscale to')+' '+target+' MP',disabled:busy||!chosen.some(r=>!r.alpha&&r.width*r.height<target*1e6),run:()=>processSelected('upscale')}
  ]
- const etsy:LibraryAction={icon:'shop',label:'Etsy',hint:'Create Etsy products',disabled:busy||!chosen.length||chosen.length>100,run:()=>openProducts(true)}
+ function openEtsy(){if(!etsyOpen&&chosen.length&&chosen.length<=100)fillPack();setEtsyOpen(true);setTab('etsy')}
+ function fillPack(){setPack(chosen.map(r=>r.id));renewPack(n=>n+1)}
+ // Keep the product in progress unless the user agrees to replace it.
+ async function startProduct(){
+  const same=chosen.length===packed.length&&chosen.every(r=>pack.includes(r.id))
+  if(!same){
+   if(packed.length&&!await approve('Start a new product with the selected images? The current title, description and tags will be replaced.'))return
+   fillPack()
+  }
+  setEtsyOpen(true);setTab('etsy')
+ }
+ const etsy:LibraryAction={icon:'shop',label:'Etsy',hint:'Create Etsy products',disabled:busy||packing||!chosen.length||chosen.length>100,run:startProduct}
  const pane=(side:'left'|'right')=><fieldset className="studio createControls" disabled={planning}>
  <Preferences source={generator} image={imageModel} side={side} value={{...options,resolution}} update={v=>{configureStudio(v);if((['ideas','variants','ratio','style','avoid','audience'] as const).some(k=>v[k]!==options[k]))setPrompts([])}}/>
  {side==='left'&&<><strong>{ideas} × {variants} · {total} {tr(total===1?'image':'images')}</strong></>}
@@ -1183,7 +1196,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  {icon('models','My providers',()=>edit('AI models'),editing==='AI models',busy||!!queue.count)}
  {icon('create','Create images',launchStudio,creating,busy)}
  {icon('creations','Browse creations by date',browseCreations,browsing)}
- {icon('shop','Etsy products',()=>chosen.length?openProducts(true):note('Select one or more designs in the library first.'),products,busy||chosen.length>100)}
+ {icon('shop','Etsy products',openEtsy,selling)}
  {icon('export','Export ZIP + CSV',()=>processSelected('export'),undefined,blocked)}
  <span className="space"/>
  {icon('settings','Settings',()=>edit('Workspace'),!!editing,busy||!!queue.count)}
@@ -1203,15 +1216,18 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  </aside>}
  <div className="work">
  <QueueBanner queue={queue} open={showQueue}/>
- <div className="tabs"><button aria-pressed={!creating&&!browsing&&!active} onClick={()=>setTab('')}><Glyph k="table"/>{tr("Image library")}</button>
+ <div className="tabs"><button aria-pressed={!creating&&!browsing&&!selling&&!active} onClick={()=>setTab('')}><Glyph k="table"/>{tr("Image library")}</button>
  {studio&&<div aria-pressed={creating}><button onClick={launchStudio}><Glyph k="create"/>{tr("Creation")}</button>{icon("close","Close Creation",()=>{openStudio(false);if(creating)setTab("")},undefined,planning)}</div>}
  {hasCreations&&<div aria-pressed={browsing}><button onClick={browseCreations} data-tip={tr('Browse creations by date')}><Glyph k="creations"/>{tr('Creations')} ({generated.length})</button>{icon('close','Close creations',()=>{setHasCreations(false);if(browsing)setTab(studio?'creation':'')})}</div>}
+ {etsyOpen&&<div aria-pressed={selling}><button onClick={()=>setTab('etsy')}><Glyph k="shop"/>{tr('Etsy products')}{packed.length>0&&' ('+packed.length+')'}</button>{icon('close','Close Etsy',()=>{setEtsyOpen(false);setPack([]);if(selling)setTab('')},undefined,packing)}</div>}
  {tabs.map(id=>{const r=rows.find(x=>x.id===id);return r&&<div key={id} aria-pressed={id===tab}><button title={labelOf(r)} onClick={()=>setTab(id)}><Glyph k="image"/><span>{labelOf(r)}</span></button>{icon('close',tr('Close')+' '+labelOf(r),()=>closeFile(id))}</div>})}</div>
- {!creating&&!browsing&&<div className="crumb"><span>{tr("Workspace")}</span> <span aria-hidden="true" className="trailArrow">›</span> <span>{tr(filter==='All'?'All images':filter)}</span> <span aria-hidden="true" className="trailArrow">›</span> <strong dir={active?"ltr":undefined}>{active?labelOf(active):visible.length+" "+tr("files")}</strong><span className="space"/>
+ {!creating&&!browsing&&!selling&&<div className="crumb"><span>{tr("Workspace")}</span> <span aria-hidden="true" className="trailArrow">›</span> <span>{tr(filter==='All'?'All images':filter)}</span> <span aria-hidden="true" className="trailArrow">›</span> <strong dir={active?"ltr":undefined}>{active?labelOf(active):visible.length+" "+tr("files")}</strong><span className="space"/>
  <button disabled={busy} onClick={()=>picker.current?.click()}><Glyph k="import"/>{tr("Import files")}</button><button className="blue" disabled={busy} onClick={launchStudio}><Glyph k="create"/>{tr("Create images")}</button></div>}
  <input hidden multiple ref={picker} type="file" accept=".jpg,.jpeg,.png,.webp,.zip,.csv" onChange={e=>{run(Array.from(e.target.files||[]));e.target.value='';library()}}/>
  {hasCreations&&<div className="creationHost" hidden={!browsing}><Creations rows={generated} open={openFile} create={launchStudio} language={settings.language}/></div>}
- {browsing?null:creating?<div className="composer">
+ {etsyOpen&&<div className="creationHost" hidden={!selling}><ProductStudio Choice={Choice} lock={lockPack} rows={packed} version={packVersion} request={request}
+  label={labelOf} remove={id=>setPack(old=>old.filter(x=>x!==id))} selected={chosen.length} start={startProduct} library={()=>setTab('')} settings={()=>edit('Etsy')} locked={busy||!!queue.count}/></div>}
+ {browsing||selling?null:creating?<div className="composer">
  <div className="composeInner">
  <div className="creationHead"><h2>{tr("Create images")}</h2><button className="blue" onClick={browseCreations} data-tip={tr('Browse creations by date')}><Glyph k="creations"/>{tr('Creations')} ({generated.length})</button></div>
  {actual&&<small role="status">{tr('Last generated image')} · <bdi dir="ltr">{actual}</bdi></small>}
@@ -1340,7 +1356,6 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  {wizard&&<Modal title={tr('Product wizard')} close={()=>{if(!packing)guide(false)}}>
  <ProductWizard rows={rows} initial={selected} request={request} refresh={refresh} lock={lockPack} close={()=>guide(false)}/>
  </Modal>}
- {products&&<Modal title={tr("Etsy products")} close={()=>{if(!packing)openProducts(false)}}><ProductStudio Choice={Choice} lock={lockPack} rows={chosen} request={request}/><footer><button disabled={packing} onClick={()=>openProducts(false)}>{tr("Done")}</button></footer></Modal>}
  {editing&&<SettingsPanel initial={editing} check={check} reportCheck={reportCheck} settings={settings} keysSet={keysSet} persist={async v=>{await persist(v);if(studio&&v.studioDefaults!==settings.studioDefaults){configureStudio(studioOptions(v));setPrompts([])}if(v.view!==settings.view)switchTo('');note('Settings saved')}} close={()=>edit('')}/>}
  {prompt&&<Modal title={tr("Confirm action")} close={()=>prompt.finish(false)}><p>{say(prompt.text)}</p><footer><button onClick={()=>prompt.finish(false)}>{tr("Cancel")}</button><button className="primary" onClick={()=>prompt.finish(true)}>{tr("Continue")}</button></footer></Modal>}
  {detail&&<Modal title={tr("Image details")} close={()=>{if(!busy){changeDraft(null);inspect(null)}}}><div className="detailLayout"><img className="large" src={api+"?full="+detail.id} alt=""/><div><h3>{detail.title||detail.original||detail.name}</h3>

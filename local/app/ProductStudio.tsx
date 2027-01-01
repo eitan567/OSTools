@@ -3,13 +3,16 @@ import {useState,useEffect,type ComponentType} from 'react'
 import {types} from './product-types.mjs'
 type Shop={name:string,id:string,currency:string}
 type Send=(body:object)=>Promise<Response>
-type Props={request:Send,rows:{id:string,title?:string,keywords?:unknown,generated?:string,alpha?:string}[],lock:(b:boolean)=>void,Choice:ComponentType<{value:string,options:string[],change:(v:string)=>void,label:string}>}
-export function ProductStudio({rows,request,lock,Choice}:Props){
+type Design={id:string,name:string,title?:string,keywords?:unknown,generated?:string,alpha?:string}
+type Props={version:number,label:(row:any)=>string,remove:(id:string)=>void,selected:number,start:()=>void,library:()=>void,settings:()=>void,locked:boolean,request:Send,rows:Design[],lock:(b:boolean)=>void,Choice:ComponentType<{value:string,options:string[],change:(v:string)=>void,label:string}>}
+const titleOf=(rows:Design[])=>(rows[0]?.title||'').slice(0,140)
+const tagsOf=(rows:Design[])=>String(rows[0]?.keywords||'').split(',').map(t=>t.trim()).filter(t=>t&&t.length<=20).slice(0,13).join(', ')
+export function ProductStudio({rows,version,label,remove,selected:picked,start,library,settings,locked,request,lock,Choice}:Props){
  const generated=rows.some(r=>r.generated)
  const [type,format]=useState(types[0]),[scene,style]=useState('Gallery')
- const [title,name]=useState((rows[0]?.title||'').slice(0,140)),[description,describe]=useState('')
- const [tags,tag]=useState(String(rows[0]?.keywords||'').split(',').map(t=>t.trim()).filter(t=>t.length<=20).slice(0,13).join(', '))
- const [ai,disclose]=useState(generated),[stores,list]=useState<Shop[]>([]),[selected,select]=useState('')
+ const [title,name]=useState(titleOf(rows)),[description,describe]=useState('')
+ const [tags,tag]=useState(tagsOf(rows))
+ const [ai,disclose]=useState(false),[stores,list]=useState<Shop[]>([]),[selected,select]=useState('')
  const [price,cost]=useState(''),[taxonomy,category]=useState('')
  const [auth,url]=useState(''),[callback,redirect]=useState('')
  const [preview,show]=useState<{image:string,native:boolean,pairs:number[][]}|null>(null)
@@ -17,10 +20,14 @@ export function ProductStudio({rows,request,lock,Choice}:Props){
  const shop=stores.find(s=>s.id===selected)
  async function refresh(){list(await (await request({action:'shops'})).json())}
  useEffect(()=>{refresh().catch(e=>note(e.message))},[])
+ // A new product replaces the text. Shop connection fields stay as they are.
+ useEffect(()=>{name(titleOf(rows));tag(tagsOf(rows));describe('');disclose(false);note('')},[version])
+ const designs=rows.map(r=>r.id).join()
+ useEffect(()=>{show(null);confirm('')},[designs])
  async function perform(action:string){
   lock(true);wait(true);note('');confirm('')
   try{
-   const product={title,description,tags,ai,type,scene,price,taxonomy,confirmShop:shop?.name,currency:shop?.currency,confirmId:selected}
+   const product={title,description,tags,ai:ai||generated,type,scene,price,taxonomy,confirmShop:shop?.name,currency:shop?.currency,confirmId:selected}
    const res=await request({action,ids:rows.map(r=>r.id),shopId:selected,callback:action==='finishEtsy'?callback.trim():undefined,product})
    if(action==='productKit'){
     const a=document.createElement('a')
@@ -39,6 +46,13 @@ export function ProductStudio({rows,request,lock,Choice}:Props){
   finally{wait(false);lock(false)}
  }
  return <div className="productStudio">
+ <div className="creationHead"><h2>{tr('Etsy products')}</h2><div>
+ <button disabled={busy} onClick={library}>{tr('Choose from library')}</button>
+ <button className="blue" disabled={busy||!picked||picked>100} onClick={start}>{tr('Use selected images')} ({picked})</button>
+ <button disabled={busy||locked} onClick={settings}>{tr('Etsy settings')}</button></div></div>
+ {rows.length?<div className="packStrip">{rows.map(r=><div key={r.id} data-tip={label(r)}><img loading="lazy" src={'/api/batch?thumb='+r.id} alt={label(r)}/>
+ <button disabled={busy||!!pending} aria-label={say('Remove '+label(r))} onClick={()=>remove(r.id)}>×</button></div>)}</div>:
+ <p className="packEmpty">{tr('Select images in the library, then return here to build a product.')}</p>}
  <fieldset disabled={busy||!!pending}>
  <section><strong>{rows.length} {tr("designs ·")} {rows.filter(r=>r.alpha).length} {tr("transparent")}</strong>
  <Choice label="Product format" options={types} value={type} change={s=>{format(s);show(null)}}/>
@@ -46,14 +60,14 @@ export function ProductStudio({rows,request,lock,Choice}:Props){
  <Choice label="Mockup" options={['Gallery','Frame','Card']} value={scene} change={s=>{style(s);show(null)}}/>
  {preview?<><img src={'data:image/jpeg;base64,'+preview.image} alt={tr("Product mockup")}/>
  {rows.length>1&&<small>{!preview.native?tr('Similarity tool unavailable'):preview.pairs.length?<>{tr('Review similar items by position')}: <bdi dir="ltr">{preview.pairs.map(p=>p.join(' & ')).join(', ')}</bdi></>:tr('No close matches detected')}</small>}</>:<div className="coverHint">{tr("Preview")} {tr(scene==='Gallery'?'up to nine designs':'the first design')}</div>}
- <button onClick={()=>perform('productPreview')}>{tr("Render mockup & check similarity")}</button>
+ <button disabled={!rows.length} onClick={()=>perform('productPreview')}>{tr("Render mockup & check similarity")}</button>
  </section>
  <section>
  <label>{tr("Listing title")}<input value={title} maxLength={140} onChange={e=>name(e.target.value)}/></label>
  <label>{tr("Description")}<textarea rows={3} value={description} onChange={e=>describe(e.target.value)}/></label>
  <label>{tr("Tags · up to 13")}<textarea rows={2} value={tags} onChange={e=>tag(e.target.value)}/></label>
- <label><input type="checkbox" checked={ai} disabled={generated} onChange={e=>disclose(e.target.checked)}/> {tr("Include AI disclosure")}</label>
- <button className="primary" disabled={!title.trim()} onClick={()=>perform('productKit')}>{tr("Download seller kit")}</button>
+ <label><input type="checkbox" checked={ai||generated} disabled={generated} onChange={e=>disclose(e.target.checked)}/> {tr("Include AI disclosure")}</label>
+ <button className="primary" disabled={!rows.length||!title.trim()} onClick={()=>perform('productKit')}>{tr("Download seller kit")}</button>
  <details><summary>{tr("Etsy shops (")}{stores.length})</summary>
  <small>{tr("Save Etsy API details in Settings. Authorize each seller account separately.")}</small>
  {stores.map(s=><button key={s.id} aria-pressed={selected===s.id} onClick={()=>select(s.id)}>{s.name} · {s.currency}</button>)}
@@ -64,7 +78,7 @@ export function ProductStudio({rows,request,lock,Choice}:Props){
  <button onClick={()=>{url('');redirect('')}}>{tr("Cancel")}</button></>:<button onClick={()=>perform('connectEtsy')}>{tr("Connect another shop")}</button>}
  {shop&&<><label>{tr("Price in")} {shop.currency}<input inputMode="decimal" value={price} onChange={e=>cost(e.target.value)}/></label>
  <label>{tr("Etsy seller taxonomy ID")}<input inputMode="numeric" value={taxonomy} onChange={e=>category(e.target.value)}/></label>
- <button disabled={!price||!taxonomy||!title.trim()} onClick={()=>confirm('etsyDraft')}>{tr("Review draft for")} {shop.name}</button>
+ <button disabled={!rows.length||!price||!taxonomy||!title.trim()} onClick={()=>confirm('etsyDraft')}>{tr("Review draft for")} {shop.name}</button>
  <button onClick={()=>confirm('removeShop')}>{tr("Disconnect")} {shop.name}</button></>}
  </details></section></fieldset>
  <div role="status">{busy?tr('Working…'):say(message)}
