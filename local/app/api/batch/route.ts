@@ -4,7 +4,8 @@ import {unassigned} from '../../provider-shelf.mjs'
 import {ProductError,prepareProduct,mockupReferences,frameTone,sellerKit} from '../../products.mjs'
 // DISABLED, kept on request: import {scenePrompt,findSurface} from '../../mockup-scenes.mjs'
 import {mockupPrompt} from '../../mockup-prompts.mjs'
-import {shops,connect,finish,draft,shopOverview} from '../../etsy.mjs'
+import {shops,finish,draft,shopOverview} from '../../etsy.mjs'
+import {startConnection,connectionStatus,stopWaiting,openBrowser} from '../../etsy-listener.mjs'
 import {storeConnections} from '../../vault'
 import {research,examples} from '../../research.mjs'
 import {signIn} from '../../google-login.mjs'
@@ -283,11 +284,17 @@ export async function POST(req:Request){
     if(action==='catalog'&&typeof provider==='string')return Response.json(await modelCatalog(provider,env,fetch,role))
     if(action==='shopOverview')return Response.json(await shopOverview(env,shopId))
     if(action==='shops')return Response.json(shops(env).map(({id,name,currency}:{id:string,name:string,currency:string})=>({id,name,currency})))
-    if(action==='connectEtsy')return Response.json({url:connect(env)})
     const saveShop=(shop:any)=>{
       if(!authorized(req)||preferences(db()).ETSY_KEY!==env.ETSY_KEY)throw new ProductError('Reconnect after signing in.')
       storeConnections(db(),list=>[...list.filter(s=>s.id!==shop.id),shop])
     }
+    if(action==='connectEtsy'){
+      const started=await startConnection(env,saveShop)
+      openBrowser(started.url)
+      return Response.json(started)
+    }
+    if(action==='etsyStatus')return Response.json(connectionStatus())
+    if(action==='etsyCancel'){stopWaiting();return Response.json({ok:true})}
     if(action==='finishEtsy'){
       const shop=await finish(env,callback)
       saveShop(shop)

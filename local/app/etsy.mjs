@@ -1,13 +1,15 @@
 import {randomBytes,createHash} from 'node:crypto'
 import {ProductError,imageNames} from './products.mjs'
+import {localCallback,cleanCallback} from './etsy-address.mjs'
 const root='https://openapi.etsy.com/v3/application/'
 const nonce=()=>randomBytes(32).toString('base64url')
 const pending=new Map()
 const active=new Set()
 const cache=new Map()
 function config(env){
- const key=env.ETSY_KEY?.trim(),secret=env.ETSY_SECRET?.trim(),redirect=env.ETSY_CALLBACK?.trim()
- if(!key||!secret||!/^https:\/\/[^?#\s]+$/.test(redirect))throw new ProductError('Save the Etsy keystring, shared secret and registered HTTPS callback in Settings.')
+ const key=env.ETSY_KEY?.trim(),secret=env.ETSY_SECRET?.trim(),redirect=cleanCallback(env.ETSY_CALLBACK)||localCallback
+ if(!key||!secret)throw new ProductError('Save the Etsy keystring and shared secret in Settings.')
+ if(redirect!==localCallback&&!/^https:\/\/[^?#\s]+$/.test(redirect))throw new ProductError('The callback address in Settings must start with https://')
  return {key,secret,redirect}
 }
 export function connect(env){
@@ -18,9 +20,13 @@ export function connect(env){
  pending.set(state,{key,redirect,verifier,until:Date.now()+600000})
  return 'https://www.etsy.com/oauth/connect?'+new URLSearchParams({response_type:'code',client_id:key,redirect_uri:redirect,scope:'shops_r listings_r listings_w',state,code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')})
 }
+export const cancelled=state=>pending.delete(state)
 async function grant(key,fields,send){
  const r=await send('https://api.etsy.com/v3/public/oauth/token',{method:'POST',body:new URLSearchParams({client_id:key,...fields}),redirect:'error',signal:AbortSignal.timeout(30000)})
- if(!r.ok)throw new ProductError('Etsy authorization failed. Reconnect the selected account.')
+ if(!r.ok){
+  const reason=(await r.json().catch(()=>null))?.error
+  throw new ProductError('Etsy authorization failed. Reconnect the selected account.'+(/^[a-z_]{3,40}$/.test(reason)?' · '+reason:''))
+ }
  const t=await r.json()
  if(!t.access_token||!t.refresh_token)throw new ProductError('Incomplete Etsy grant.')
  return t
@@ -33,6 +39,7 @@ async function api(env,token,path,body,send){
 }
 export async function finish(env,callback,send=fetch){
  const {key,redirect}=config(env)
+ if(!URL.canParse(callback))throw new ProductError('Paste the full address, starting with https://')
  const u=new URL(callback),state=u.searchParams.get('state'),code=u.searchParams.get('code')
  const p=pending.get(state)
  if(!p||!code||u.origin+u.pathname!==redirect||p.key!==key||p.redirect!==redirect||p.until<Date.now())throw new ProductError('Callback does not match this authorization or it expired.')

@@ -4,6 +4,8 @@ const original=globalThis.fetch
 globalThis.fetch=async (input,init)=>{
  const url=String(input?.url||input)
  if(url.startsWith('http://127.0.0.1:'))return original(input,init)
+ if(url==='https://api.etsy.com/v3/public/oauth/token')return Response.json({access_token:'101.x',refresh_token:'r',expires_in:3600})
+ if(url.startsWith('https://openapi.etsy.com/v3/application/users/'))return Response.json({user_id:101,shop_id:102,shop_name:'MockShop',currency_code:'USD'})
  if(!url.startsWith('https://generativelanguage.googleapis.com/')&&!url.startsWith('https://us-central1-aiplatform.googleapis.com/'))throw Error('External request blocked in tests')
  const body=JSON.parse(init.body)
  const jpeg=width=>sharp({create:{width,height:width,channels:3,background:'#f09f33'}}).jpeg().toBuffer()

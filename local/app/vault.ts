@@ -1,4 +1,5 @@
 import {credentialNames} from './connectors/index.mjs'
+import {cleanCallback} from './etsy-address.mjs'
 import {randomBytes,scryptSync,createCipheriv,createDecipheriv} from 'node:crypto'
 import type {DatabaseSync} from 'node:sqlite'
 const credentials=[...credentialNames,'ETSY_KEY','ETSY_SECRET','ADOBE_STOCK_KEY','SFTP_PASSWORD']
@@ -68,7 +69,7 @@ export async function manage(req:Request,db:DatabaseSync){
  if(action!=='save'||!settings)return error('Invalid settings')
  const values=preferences(db)
  for(const k of [...publicKeys,...credentials]){
-  const v=settings[k]
+  const v=k==='ETSY_CALLBACK'&&typeof settings[k]==='string'?cleanCallback(settings[k]):settings[k]
   if(typeof v!=='string'||(credentials.includes(k)&&!v))continue
   if(v.length>(k==='providerShelf'?48000:8192))return error('Value too long')
   if(v)values[k]=v

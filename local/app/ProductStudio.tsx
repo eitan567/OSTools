@@ -1,4 +1,5 @@
 import {tr,say} from './language'
+import {EtsyConnect,shopsChanged} from './EtsyConnect'
 import {useState,useEffect,useRef,type ComponentType} from 'react'
 import {types,places,frames,angles,tones,framedTypes} from './product-types.mjs'
 import {planShots,startPer,perMockup,maxShots} from './mockup-plan.mjs'
@@ -30,12 +31,15 @@ export function ProductStudio({generator,approve,models,source,rows,version,labe
  const [tags,tag]=useState(tagsOf(rows))
  const [ai,disclose]=useState(false),[stores,list]=useState<Shop[]>([]),[selected,select]=useState('')
  const [price,cost]=useState(''),[taxonomy,category]=useState('')
- const [auth,url]=useState(''),[callback,redirect]=useState('')
  const [preview,show]=useState<{image:string,native:boolean,pairs:number[][]}|null>(null)
  const [message,note]=useState(''),[pending,confirm]=useState(''),[busy,wait]=useState(false)
  const shop=stores.find(s=>s.id===selected)
  async function refresh(){list(await (await request({action:'shops'})).json())}
- useEffect(()=>{refresh().catch(e=>note(e.message))},[])
+ useEffect(()=>{
+  const load=()=>{refresh().catch(e=>note(e.message))}
+  load();addEventListener(shopsChanged,load)
+  return ()=>removeEventListener(shopsChanged,load)
+ },[])
  // A new product replaces the text. Shop connection fields stay as they are.
  useEffect(()=>{name(titleOf(rows));tag(tagsOf(rows));describe('');disclose(false);note('')},[version])
  const designs=rows.map(r=>r.id).join()
@@ -110,7 +114,7 @@ export function ProductStudio({generator,approve,models,source,rows,version,labe
   lock(true);wait(true);note('');confirm('')
   try{
    const product={title,description,tags,ai:ai||generated,type,scene,mockupIds:done.map(s=>s.mockupId),coverId:lead,price,taxonomy,confirmShop:shop?.name,currency:shop?.currency,confirmId:selected}
-   const res=await request({action,ids:rows.map(r=>r.id),shopId:selected,callback:action==='finishEtsy'?callback.trim():undefined,product})
+   const res=await request({action,ids:rows.map(r=>r.id),shopId:selected,product})
    if(action==='productKit'){
     const a=document.createElement('a')
     a.href=URL.createObjectURL(await res.blob());a.download='Etsy-Product.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
@@ -118,9 +122,8 @@ export function ProductStudio({generator,approve,models,source,rows,version,labe
    }else{
     const data=await res.json()
     if(action==='productPreview')show(data)
-    if(action==='connectEtsy')url(data.url)
-    if(action==='finishEtsy'||action==='removeShop'){
-     redirect('');url('');select('');await refresh();note(data.name?'Connected '+data.name:'Shop removed from this workspace.')
+    if(action==='removeShop'){
+     select('');await refresh();note('Shop removed from this workspace.')
     }
     if(action==='etsyDraft'){note('Draft '+data.id+' saved to '+data.shop+'. Review in Shop Manager.');select('')}
    }
@@ -163,13 +166,9 @@ export function ProductStudio({generator,approve,models,source,rows,version,labe
  <label><input type="checkbox" checked={ai||generated} disabled={generated} onChange={e=>disclose(e.target.checked)}/> {tr("Include AI disclosure")}</label>
  <button className="primary" disabled={!rows.length||!title.trim()||realistic&&!done.length} onClick={()=>perform('productKit')}>{tr("Download seller kit")}</button>
  <details><summary>{tr("Etsy shops (")}{stores.length})</summary>
- <small>{tr("Save Etsy API details in Settings. Authorize each seller account separately.")}</small>
+ <small>{tr('Each shop is connected once and stays connected. Used at least every 90 days, it never asks again.')}</small>
  {stores.map(s=><button key={s.id} aria-pressed={selected===s.id} onClick={()=>select(s.id)}>{s.name} · {s.currency}</button>)}
- {auth?<><a href={auth} target="_blank" rel="noreferrer">{tr("Authorize on Etsy ↗")}</a>
- <input readOnly aria-label={tr("Authorization link to copy")} value={auth} onFocus={e=>e.target.select()}/>
- <input type="password" placeholder={tr("Paste full redirected URL")} value={callback} onChange={e=>redirect(e.target.value)}/>
- <button disabled={!callback} onClick={()=>perform('finishEtsy')}>{tr("Finish connection")}</button>
- <button onClick={()=>{url('');redirect('')}}>{tr("Cancel")}</button></>:<button onClick={()=>perform('connectEtsy')}>{tr("Connect another shop")}</button>}
+ <EtsyConnect request={request} disabled={locked} label={stores.length?'Connect another shop':'Connect Etsy shop'}/>
  {shop&&<><label>{tr("Price in")} {shop.currency}<input inputMode="decimal" value={price} onChange={e=>cost(e.target.value)}/></label>
  <label>{tr("Etsy seller taxonomy ID")}<input inputMode="numeric" value={taxonomy} onChange={e=>category(e.target.value)}/></label>
  <button disabled={!rows.length||realistic&&!done.length||!price||!taxonomy||!title.trim()} onClick={()=>confirm('etsyDraft')}>{tr("Review draft for")} {shop.name}</button>

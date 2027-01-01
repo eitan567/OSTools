@@ -736,3 +736,11 @@ html[dir=rtl] .desk .foot .aboutBadge{direction:ltr;border-left:0;border-right:1
 .desk .shotPick img{width:100%;height:100%;object-fit:cover}
 .desk .shotActions{display:flex;flex-wrap:wrap;gap:6px}
 .desk .shotActions button,.desk .shotsHead button{min-height:28px;padding:3px 9px;border:1px solid #414d60;border-radius:5px}
+.etsySetup,.etsyConnect{display:grid;gap:10px;justify-items:start;min-width:0}
+.etsySetup{border-top:1px solid var(--edge);padding-top:14px}
+.etsySetup>label,.etsyConnect>input,.etsyConnect>details,.etsyConnect>details>input{width:100%}
+.etsySetup small{white-space:normal}
+.etsySetup .copyRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}
+.etsySetup .copyRow input{flex:1 1 260px;min-width:0}
+.etsySetup .quiet{background:none;border:0;padding:0;text-decoration:underline;font-weight:400;text-align:start}
+.etsyConnect .good{color:#7fd6a0;font-weight:600}
