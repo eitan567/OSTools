@@ -5,6 +5,7 @@ globalThis.fetch=async (input,init)=>{
  const url=String(input?.url||input)
  if(url.startsWith('http://127.0.0.1:'))return original(input,init)
  if(url==='https://api.etsy.com/v3/public/oauth/token')return Response.json({access_token:'101.x',refresh_token:'r',expires_in:3600})
+ if(url==='https://openapi.etsy.com/v3/application/seller-taxonomy/nodes')return Response.json({results:[{id:66,name:'Art & Collectibles',children:[{id:119,name:'Prints',children:[{id:2078,name:'Digital Prints',children:[]},{id:120,name:'Giclée',children:[]}]}]},{id:1250,name:'Paper & Party Supplies',children:[{id:1251,name:'Paper',children:[{id:1275,name:'Stickers',children:[]}]}]}]})
  if(url.startsWith('https://openapi.etsy.com/v3/application/users/'))return Response.json({user_id:101,shop_id:102,shop_name:'MockShop',currency_code:'USD'})
  if(!url.startsWith('https://generativelanguage.googleapis.com/')&&!url.startsWith('https://us-central1-aiplatform.googleapis.com/'))throw Error('External request blocked in tests')
  const body=JSON.parse(init.body)

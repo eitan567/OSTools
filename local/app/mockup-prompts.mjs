@@ -1,4 +1,4 @@
-import {types,framedTypes,places,frames,angles,tones,ProductError} from './product-types.mjs'
+import {types,framedTypes,places,frames,angles,tones,mats,ProductError} from './product-types.mjs'
 
 // The generator receives the seller's finished designs as images and creates the whole mockup photograph itself,
 // so light, shadow, reflections and material belong to one picture.
@@ -18,6 +18,10 @@ const mounts={
  Canvas:()=>'printed on a gallery-wrapped stretched canvas about 3 cm deep, with a visible fine canvas weave and no frame or glass',
  'Matching frame':color=>'printed on matte fine art paper in a slim '+color+' frame, with no glass reflections',
  'Glass frame':color=>'printed on fine art paper in a slim '+color+' frame behind glazed glass, with soft believable window reflections that never hide the artwork'
+}
+const borders={
+ 'Without mat':'No mat, passepartout or blank border: the artwork reaches the inner edge of the frame on all sides.',
+ 'With mat':'Inside the frame a wide off-white passepartout (mat board) with a clean bevelled inner edge surrounds the whole artwork evenly and covers none of it.'
 }
 const views={
  'Straight on':['The camera faces the wall straight on from a few steps back, with the furniture fully visible.','about 30 percent of the image height'],
@@ -42,10 +46,10 @@ export function shapeOf(width,height){
  const ratio=width/height
  return ratio>1.05?'landscape '+ratio.toFixed(2)+':1':ratio<.95?'portrait 1:'+(1/ratio).toFixed(2):'square'
 }
-/** @param {string} type @param {{place?:string,frame?:string,angle?:string}} shot @param {string[]} shapes One per attached design. @param {string} tone */
+/** @param {string} type @param {{place?:string,frame?:string,angle?:string,mat?:string}} shot @param {string[]} shapes One per attached design. @param {string} tone */
 export function mockupPrompt(type,shot,shapes,tone='Oak'){
  const framed=framedTypes.includes(type),count=shapes.length
- if(!types.includes(type)||!count||count>maxReferences||!angles.includes(shot?.angle)||!colors[tone]||framed&&(!rooms[shot.place]||!mounts[shot.frame]))throw new ProductError('Check the mockup settings.')
+ if(!types.includes(type)||!count||count>maxReferences||!angles.includes(shot?.angle)||!colors[tone]||framed&&(!rooms[shot.place]||!mounts[shot.frame]||!mats.includes(shot.mat||mats[0])))throw new ProductError('Check the mockup settings.')
  const many=count>1,number='exactly '+count
  let scene
  if(framed){
@@ -54,7 +58,7 @@ export function mockupPrompt(type,shot,shapes,tone='Oak'){
   scene=(many?'The '+count+' attached images are '+count+' separate artworks of one set. Show '+number+' separate pieces, one for each artwork, each used once: '+order+'. Every artwork is ':'The attached image is one artwork with '+shapes[0]+' proportions. Show exactly one piece. It is ')+
   mounts[shot.frame](colors[tone])+', hanging on the wall of '+room+' above '+furniture+'. '+
   (many?'All pieces match, have equal size and even small gaps, and form a neat '+(count<4?'horizontal row':'grid')+' in the order given. The whole group is centered above the furniture at eye level and no wider than it, with each piece true to scale.':'It is centered above the furniture at eye level, true to scale, '+size+', with a natural gap below it and generous empty wall around it.')+
-  ' Each piece keeps the proportions of its artwork. '+camera
+  (shot.frame==='Canvas'?'':' '+borders[shot.mat||mats[0]])+' Every artwork keeps its own proportions. '+camera
  }else{
   const [object,use]=items[type]
   scene=(many?'The '+count+' attached images are '+count+' separate designs of one set. Show each design once, '+number+' in total, side by side without hiding each other. Each design is '+use+' its own separate item: ':'The attached image is one design, '+use+' ')+object+'. '+itemViews[shot.angle]

@@ -4,4 +4,5 @@ export const places=['Living room','Bedroom','Home office','Nursery','Dining roo
 export const frames=['Matching frame','Glass frame','Canvas']
 export const angles=['Straight on','From the side','Close-up','Wide room']
 export const tones=['Auto','Oak','Walnut','Black','White','Gold']
+export const mats=['Without mat','With mat']
 export const framedTypes=['Image set','Wall art']

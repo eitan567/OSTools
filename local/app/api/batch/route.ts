@@ -4,7 +4,7 @@ import {unassigned} from '../../provider-shelf.mjs'
 import {ProductError,prepareProduct,mockupReferences,frameTone,sellerKit} from '../../products.mjs'
 // DISABLED, kept on request: import {scenePrompt,findSurface} from '../../mockup-scenes.mjs'
 import {mockupPrompt} from '../../mockup-prompts.mjs'
-import {shops,finish,draft,shopOverview} from '../../etsy.mjs'
+import {shops,finish,draft,categories,shopOverview} from '../../etsy.mjs'
 import {startConnection,connectionStatus,stopWaiting,openBrowser} from '../../etsy-listener.mjs'
 import {storeConnections} from '../../vault'
 import {research,examples} from '../../research.mjs'
@@ -293,6 +293,7 @@ export async function POST(req:Request){
       openBrowser(started.url)
       return Response.json(started)
     }
+    if(action==='etsyCategories')return Response.json(await categories(env))
     if(action==='etsyStatus')return Response.json(connectionStatus())
     if(action==='etsyCancel'){stopWaiting();return Response.json({ok:true})}
     if(action==='finishEtsy'){
@@ -354,7 +355,7 @@ export async function POST(req:Request){
         const name=createHash('sha256').update(bytes).update(String(Date.now())).digest('hex').slice(0,24)
         mkdirSync(resolve(home,'mockups'),{recursive:true})
         await writeFile(resolve(home,'mockups',name+'.img'),bytes)
-        await writeFile(resolve(home,'mockups',name+'.json'),JSON.stringify({type:product.type,ids:shot.ids,place:shot.place,frame:shot.frame,angle:shot.angle,tone:shot.tone,time:Date.now()}))
+        await writeFile(resolve(home,'mockups',name+'.json'),JSON.stringify({type:product.type,ids:shot.ids,place:shot.place,frame:shot.frame,angle:shot.angle,tone:shot.tone,mat:shot.mat,time:Date.now()}))
         return Response.json({mockupId:name})
       }
       if(items.some(i=>i.generated)&&!product?.ai)throw new ProductError('Include the AI disclosure for generated products.')

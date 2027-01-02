@@ -1,5 +1,6 @@
 import {randomBytes,createHash} from 'node:crypto'
 import {ProductError,imageNames} from './products.mjs'
+import {flatten} from './etsy-categories.mjs'
 import {localCallback,cleanCallback} from './etsy-address.mjs'
 const root='https://openapi.etsy.com/v3/application/'
 const nonce=()=>randomBytes(32).toString('base64url')
@@ -57,7 +58,7 @@ export function shops(env){
 }
 export async function draft(env,shop,product,pack,save,send=fetch){
  if(!shop||shop.name!==product.confirmShop||!shop.currency||shop.currency!==product.currency)throw new ProductError('Verify the selected Etsy shop and currency again.')
- if(!/^\d{1,6}(\.\d{1,2})?$/.test(product.price)||Number(product.price)<=0||!/^\d{1,12}$/.test(product.taxonomy))throw new ProductError('Enter a price and numeric Etsy taxonomy ID.')
+ if(!/^\d{1,6}(\.\d{1,2})?$/.test(product.price)||Number(product.price)<=0||!/^\d{1,12}$/.test(product.taxonomy))throw new ProductError('Enter a price and choose an Etsy category.')
  if(active.has(shop.id))throw new ProductError('A draft is already in progress for this shop.')
  active.add(shop.id)
  let id=''
@@ -91,6 +92,17 @@ export async function draft(env,shop,product,pack,save,send=fetch){
  }finally{active.delete(shop.id)}
 }
 
+let tree
+/** Etsy's list for sellers. It rarely changes, so it is read once per run. */
+export async function categories(env,send=fetch){
+ if(tree)return tree
+ const {key,secret}=config(env)
+ const r=await send(root+'seller-taxonomy/nodes',{headers:{'x-api-key':key+':'+secret},redirect:'error',signal:AbortSignal.timeout(20000)})
+ if(!r.ok)throw new ProductError('Etsy HTTP '+r.status)
+ const list=flatten((await r.json()).results)
+ if(!list.length)throw new ProductError('Etsy categories are unavailable. Try again later.')
+ return tree=list
+}
 export async function shopOverview(env,id,send=fetch){
  const shop=shops(env).find(s=>s.id===id)
  if(!shop||!/^\d+$/.test(id))throw new ProductError('Choose a connected Etsy shop.')

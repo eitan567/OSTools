@@ -1,15 +1,21 @@
 import {tr,say} from './language'
 import {EtsyConnect,shopsChanged} from './EtsyConnect'
+import {CategoryPicker,type Category} from './CategoryPicker'
+import {suggestCategory} from './etsy-categories.mjs'
 import {useState,useEffect,useRef,type ComponentType} from 'react'
-import {types,places,frames,angles,tones,framedTypes} from './product-types.mjs'
+import {types,places,frames,angles,tones,mats,framedTypes} from './product-types.mjs'
 import {planShots,startPer,perMockup,maxShots} from './mockup-plan.mjs'
-type Shot={key:string,ids:string[],place:string,frame:string,angle:string,tone:string,mockupId?:string}
-type Setup={places:string[],frames:string[],angles:string[],tone:string,per:string,whole:boolean}
+type Shot={key:string,ids:string[],place:string,frame:string,angle:string,tone:string,mat?:string,mockupId?:string}
+type Setup={places:string[],frames:string[],angles:string[],tone:string,mat:string,per:string,whole:boolean}
 let serial=0
 const fresh=(shots:Omit<Shot,'key'>[]):Shot[]=>shots.map(s=>({...s,key:'shot'+ ++serial}))
 function Toggles({label,options,value,change}:{label:string,options:string[],value:string[],change:(v:string[])=>void}){
  // One option always stays on. The order of the list is kept.
  return <div className="toggles" role="group" aria-label={tr(label)}><span>{tr(label)}</span><div>{options.map(o=><button type="button" key={o} aria-pressed={value.includes(o)} onClick={()=>{const next=options.filter(x=>x===o?!value.includes(o):value.includes(x));if(next.length)change(next)}}>{tr(o)}</button>)}</div></div>
+}
+// One click instead of opening a list, for a choice with few values.
+function Pick({label,options,value,change,swatch}:{label:string,options:string[],value:string,change:(v:string)=>void,swatch?:boolean}){
+ return <div className={'toggles'+(swatch?' swatches':'')} role="group" aria-label={tr(label)}><span>{tr(label)}{swatch&&<> · <b>{tr(value)}</b></>}</span><div>{options.map(o=><button type="button" key={o} aria-pressed={value===o} aria-label={swatch?tr(o):undefined} data-tip={swatch?tr(o):undefined} data-tone={swatch?o:undefined} onClick={()=>change(o)}>{swatch?'':tr(o)}</button>)}</div></div>
 }
 type Shop={name:string,id:string,currency:string}
 type Send=(body:object)=>Promise<Response>
@@ -23,25 +29,31 @@ export function ProductStudio({generator,approve,models,source,rows,version,labe
  const [coverId,setCover]=useState('')
  const realistic=scene==='AI mockup',lead=rows.some(r=>r.id===coverId)?coverId:rows[0]?.id||''
  const framed=framedTypes.includes(type),ids=rows.map(r=>r.id)
- const [setup,arrange]=useState<Setup>({places:[places[0]],frames:[frames[0]],angles:[angles[0]],tone:tones[0],per:startPer(types[0],rows.length),whole:false})
+ const [setup,arrange]=useState<Setup>({places:[places[0]],frames:[frames[0]],angles:[angles[0]],tone:tones[0],mat:mats[0],per:startPer(types[0],rows.length),whole:false})
  const [shots,setShots]=useState<Shot[]>([]),[big,enlarge]=useState(''),[progress,advance]=useState<{key:string,at:number,of:number}|null>(null)
  const halt=useRef(false),[stopping,stop]=useState(false)
  const done=shots.filter(s=>s.mockupId),waiting=shots.filter(s=>!s.mockupId)
  const [title,name]=useState(titleOf(rows)),[description,describe]=useState('')
  const [tags,tag]=useState(tagsOf(rows))
  const [ai,disclose]=useState(false),[stores,list]=useState<Shop[]>([]),[selected,select]=useState('')
- const [price,cost]=useState(''),[taxonomy,category]=useState('')
+ const [price,cost]=useState(''),[taxonomy,category]=useState(''),[chosen,choose]=useState(false),[categories,setCategories]=useState<Category[]>([])
  const [preview,show]=useState<{image:string,native:boolean,pairs:number[][]}|null>(null)
  const [message,note]=useState(''),[pending,confirm]=useState(''),[busy,wait]=useState(false)
  const shop=stores.find(s=>s.id===selected)
- async function refresh(){list(await (await request({action:'shops'})).json())}
+ async function refresh(){
+  const found:Shop[]=await (await request({action:'shops'})).json()
+  list(found);select(old=>found.some(s=>s.id===old)?old:found.length===1?found[0].id:'')
+ }
+ useEffect(()=>{if(shop&&!categories.length)request({action:'etsyCategories'}).then(r=>r.json()).then(setCategories).catch(e=>note(e.message))},[selected])
+ // The suggestion follows the product format until a category is chosen by hand.
+ useEffect(()=>{if(!chosen)category(suggestCategory(type,categories)?.id||'')},[type,categories,chosen])
  useEffect(()=>{
   const load=()=>{refresh().catch(e=>note(e.message))}
   load();addEventListener(shopsChanged,load)
   return ()=>removeEventListener(shopsChanged,load)
  },[])
  // A new product replaces the text. Shop connection fields stay as they are.
- useEffect(()=>{name(titleOf(rows));tag(tagsOf(rows));describe('');disclose(false);note('')},[version])
+ useEffect(()=>{name(titleOf(rows));tag(tagsOf(rows));describe('');disclose(false);choose(false);note('')},[version])
  const designs=rows.map(r=>r.id).join()
  useEffect(()=>{show(null);confirm('')},[designs])
  // A new product or format starts a new plan. Mockups already made for these designs come back with it.
@@ -125,69 +137,70 @@ export function ProductStudio({generator,approve,models,source,rows,version,labe
     if(action==='removeShop'){
      select('');await refresh();note('Shop removed from this workspace.')
     }
-    if(action==='etsyDraft'){note('Draft '+data.id+' saved to '+data.shop+'. Review in Shop Manager.');select('')}
+    if(action==='etsyDraft'){note('Draft '+data.id+' saved to '+data.shop+'. Review in Shop Manager.')}
    }
   }catch(e){note((e as Error).message)}
   finally{wait(false);lock(false)}
  }
  return <div className="productStudio">
- <div className="creationHead"><h2>{tr('Etsy products')}</h2><div>
- <button disabled={busy} onClick={library}>{tr('Choose from library')}</button>
- <button className="blue" disabled={busy||!picked||picked>100} onClick={start}>{tr('Use selected images')} ({picked})</button>
- <button disabled={busy||locked} onClick={settings}>{tr('Etsy settings')}</button></div></div>
+ <div className="creationHead"><h2>{tr('Etsy products')}</h2>
  {rows.length?<div className="packStrip">{rows.map(r=><div key={r.id} data-tip={label(r)}>{realistic?<img loading="lazy" src={'/api/batch?thumb='+r.id} alt={label(r)}/>:<button className="packCover" aria-pressed={r.id===lead} aria-label={say('Show in mockup')+' · '+label(r)} disabled={busy||!!pending} onClick={()=>showDesign(r.id)}><img loading="lazy" src={'/api/batch?thumb='+r.id} alt=""/></button>}
  <button disabled={busy||!!pending} className="packRemove" aria-label={say('Remove '+label(r))} onClick={()=>remove(r.id)}>×</button></div>)}</div>:
  <p className="packEmpty">{tr('Select images in the library, then return here to build a product.')}</p>}
+ <div className="headActions"><button disabled={busy} onClick={library}>{tr('Choose from library')}</button>
+ <button className="blue" disabled={busy||!picked||picked>100} onClick={start}>{tr('Use selected images')} ({picked})</button>
+ <button disabled={busy||locked} onClick={settings}>{tr('Etsy settings')}</button></div></div>
  <fieldset disabled={busy||!!pending}>
- <section><strong>{rows.length} {tr("designs ·")} {rows.filter(r=>r.alpha).length} {tr("transparent")}</strong>
- <Choice label="Product format" options={types} value={type} change={s=>{format(s);show(null)}}/>
+ <section className="setup"><h3>{tr('Product and mockup style')}</h3>
+ <div className="split"><div className="toggles"><span>{tr('Product format')}</span><Choice label="Product format" options={types} value={type} change={s=>{format(s);show(null)}}/></div>
+ <div className="toggles"><span>{tr('Mockup')}</span><Choice label="Mockup" options={['AI mockup','Gallery','Frame','Card']} value={scene} change={s=>{style(s);show(null)}}/></div></div>
  <small>{tr(({'Image set':'Original proportions','Clip art':'Requires transparent PNGs',Stickers:'Requires transparent PNGs','Digital paper':'Square','Wall art':'4 × 5','Greeting cards':'5 × 7','Phone wallpapers':'9 × 16','Desktop wallpapers':'16 × 9','Printable bookmarks':'1 × 3','Coloring pages':'17 × 22'} as Record<string,string>)[type])} {tr("· Fixed ratios crop from the center. Supply finished artwork.")}</small>
- <Choice label="Mockup" options={['AI mockup','Gallery','Frame','Card']} value={scene} change={s=>{style(s);show(null)}}/>
- {realistic?<>
- <small>{tr('The image generator receives your designs and creates every mockup as one picture. Compare the results with the originals before listing.')}</small>
+ {realistic&&<>
  {framed&&<Toggles label="Rooms" options={places} value={setup.places} change={v=>adjust({places:v})}/>}
  {framed&&<Toggles label="Frames" options={frames} value={setup.frames} change={v=>adjust({frames:v})}/>}
- {framed&&setup.frames.some(f=>f!=='Canvas')&&<div className="pair"><span>{tr('Frame color')}</span><Choice label="Frame color" options={tones} value={setup.tone} change={v=>adjust({tone:v})}/></div>}
+ {framed&&setup.frames.some(f=>f!=='Canvas')&&<><Pick label="Passepartout" options={mats} value={setup.mat} change={v=>adjust({mat:v})}/>
+ <Pick swatch label="Frame color" options={tones} value={setup.tone} change={v=>adjust({tone:v})}/></>}
  <Toggles label="Camera angles" options={angles} value={setup.angles} change={v=>adjust({angles:v})}/>
- {rows.length>1&&<div className="pair"><span>{tr('Designs in each mockup')}</span><Choice label="Designs in each mockup" options={perMockup.filter(n=>Number(n)<=rows.length||n==='1')} value={Number(setup.per)<=rows.length?setup.per:'1'} change={v=>adjust({per:v})}/></div>}
- {rows.length>Number(setup.per)&&rows.length<=9&&<label><input type="checkbox" checked={setup.whole} onChange={e=>adjust({whole:e.target.checked})}/> {tr('Also show the whole set together')}</label>}
- {generator?<button className="primary" disabled={!waiting.length} onClick={()=>create(waiting)}>{tr('Create mockups')} ({waiting.length})</button>:<button onClick={models} disabled={locked}>{tr('Connect an image generator')}</button>}
- {rows.length>1&&<button onClick={()=>perform('productPreview')}>{tr('Check similar designs')}</button>}
- </>:<>
- <small>{tr('Simple template. No image generator is used.')}</small>
- {preview?.image?<img src={'data:image/jpeg;base64,'+preview.image} alt={tr("Product mockup")}/>:<div className="coverHint">{tr("Preview")} {tr(scene==='Gallery'?'up to nine designs':'the first design')}</div>}
- <button disabled={!rows.length} onClick={()=>perform('productPreview')}>{tr("Render mockup & check similarity")}</button></>}
- {preview&&rows.length>1&&<small>{!preview.native?tr('Similarity tool unavailable'):preview.pairs.length?<>{tr('Review similar items by position')}: <bdi dir="ltr">{preview.pairs.map(p=>p.join(' & ')).join(', ')}</bdi></>:tr('No close matches detected')}</small>}
+ {rows.length>1&&<Pick label="Designs in each mockup" options={perMockup.filter(n=>Number(n)<=rows.length||n==='1')} value={Number(setup.per)<=rows.length?setup.per:'1'} change={v=>adjust({per:v})}/>}
+ {rows.length>Number(setup.per)&&rows.length<=9&&<label><input type="checkbox" checked={setup.whole} onChange={e=>adjust({whole:e.target.checked})}/> {tr('Also show the whole set together')}</label>}</>}
  </section>
- <section>
- <label>{tr("Listing title")}<input value={title} maxLength={140} onChange={e=>name(e.target.value)}/></label>
- <label>{tr("Description")}<textarea rows={3} value={description} onChange={e=>describe(e.target.value)}/></label>
- <label>{tr("Tags · up to 13")}<textarea rows={2} value={tags} onChange={e=>tag(e.target.value)}/></label>
- <label><input type="checkbox" checked={ai||generated} disabled={generated} onChange={e=>disclose(e.target.checked)}/> {tr("Include AI disclosure")}</label>
- <button className="primary" disabled={!rows.length||!title.trim()||realistic&&!done.length} onClick={()=>perform('productKit')}>{tr("Download seller kit")}</button>
- <details><summary>{tr("Etsy shops (")}{stores.length})</summary>
- <small>{tr('Each shop is connected once and stays connected. Used at least every 90 days, it never asks again.')}</small>
- {stores.map(s=><button key={s.id} aria-pressed={selected===s.id} onClick={()=>select(s.id)}>{s.name} · {s.currency}</button>)}
- <EtsyConnect request={request} disabled={locked} label={stores.length?'Connect another shop':'Connect Etsy shop'}/>
- {shop&&<><label>{tr("Price in")} {shop.currency}<input inputMode="decimal" value={price} onChange={e=>cost(e.target.value)}/></label>
- <label>{tr("Etsy seller taxonomy ID")}<input inputMode="numeric" value={taxonomy} onChange={e=>category(e.target.value)}/></label>
- <button disabled={!rows.length||realistic&&!done.length||!price||!taxonomy||!title.trim()} onClick={()=>confirm('etsyDraft')}>{tr("Review draft for")} {shop.name}</button>
- <button onClick={()=>confirm('removeShop')}>{tr("Disconnect")} {shop.name}</button></>}
- </details></section>
- {realistic&&rows.length>0&&<section className="shots"><div className="shotsHead"><strong>{tr('Mockup set')} · {done.length} {tr('ready')} · {waiting.length} {tr('planned')}</strong>
- <button disabled={waiting.length>=maxShots} onClick={()=>setShots(old=>[...old,...fresh(planShots(ids,type,setup).slice(0,1))])}>{tr('Add mockup')}</button></div>
+ <section className="shots"><div className="shotsHead"><h3>{tr(realistic?'Mockup set':'Mockup')}{realistic&&rows.length>0&&<small>{done.length} {tr('ready')} · {waiting.length} {tr('planned')}</small>}</h3>
+ <div className="shotActions">{rows.length>1&&<button onClick={()=>perform('productPreview')}>{tr('Check similar designs')}</button>}
+ {realistic&&<button disabled={!rows.length||waiting.length>=maxShots} onClick={()=>setShots(old=>[...old,...fresh(planShots(ids,type,setup).slice(0,1))])}>{tr('Add mockup')}</button>}
+ {!realistic?<button className="primary" disabled={!rows.length} onClick={()=>perform('productPreview')}>{tr('Render mockup')}</button>:
+ generator?<button className="primary" disabled={!waiting.length} onClick={()=>create(waiting)}>{tr('Create mockups')} ({waiting.length})</button>:<button className="primary" onClick={models} disabled={locked}>{tr('Connect an image generator')}</button>}</div></div>
+ {preview&&rows.length>1&&<small>{!preview.native?tr('Similarity tool unavailable'):preview.pairs.length?<>{tr('Review similar items by position')}: <bdi dir="ltr">{preview.pairs.map(p=>p.join(' & ')).join(', ')}</bdi></>:tr('No close matches detected')}</small>}
+ {!realistic?<>{preview?.image?<img className="template" src={'data:image/jpeg;base64,'+preview.image} alt={tr("Product mockup")}/>:<div className="coverHint">{tr("Preview")} {tr(scene==='Gallery'?'up to nine designs':'the first design')}</div>}
+ <small>{tr('Simple template. No image generator is used.')}</small></>:!rows.length?<div className="coverHint">{tr('Your mockups will appear here')}</div>:<>
  <div className="shotGrid">{shots.map(s=><article key={s.key} className={big===s.key?'big':''} aria-busy={progress?.key===s.key}>
  {s.mockupId?<button className="shotImage" aria-label={tr('Enlarge mockup')} onClick={()=>enlarge(big===s.key?'':s.key)}><img src={'/api/batch?mockup='+s.mockupId} alt={tr('Product mockup')}/></button>:
  <div className="shotPlan">{s.ids.map(id=><img key={id} src={'/api/batch?thumb='+id} alt=""/>)}</div>}
- {s.mockupId?<small>{s===done[0]?<><b>{tr('Cover image')}</b> </>:null}{[...(framed?[s.place,s.frame]:[]),s.angle].map(x=>tr(x)).join(' · ')}</small>:<>
+ <small>{s.mockupId&&s===done[0]?<><b>{tr('Cover image')}</b> </>:null}{[...(framed?[s.place,s.frame,...(s.frame!=='Canvas'&&s.mat?[s.mat]:[])]:[]),s.angle].map(x=>tr(x)).join(' · ')}</small>
+ {!s.mockupId&&<details><summary>{tr('Change this mockup')}</summary>
  {framed&&<Choice label="Room" options={places} value={s.place} change={v=>revise(s.key,{place:v})}/>}
  {framed&&<Choice label="Frame" options={frames} value={s.frame} change={v=>revise(s.key,{frame:v})}/>}
+ {framed&&s.frame!=='Canvas'&&<Choice label="Passepartout" options={mats} value={s.mat||mats[0]} change={v=>revise(s.key,{mat:v})}/>}
  <Choice label="Camera angle" options={angles} value={s.angle} change={v=>revise(s.key,{angle:v})}/>
- {rows.length>1&&<details><summary>{tr('Designs')} ({s.ids.length})</summary><div className="shotPick">{rows.map(r=><button key={r.id} aria-label={label(r)} aria-pressed={s.ids.includes(r.id)} disabled={s.ids.includes(r.id)?s.ids.length===1:s.ids.length>=9} onClick={()=>revise(s.key,{ids:ids.filter(id=>id===r.id?!s.ids.includes(id):s.ids.includes(id))})}><img loading="lazy" src={'/api/batch?thumb='+r.id} alt=""/></button>)}</div></details>}</>}
+ {rows.length>1&&<div className="shotPick">{rows.map(r=><button key={r.id} aria-label={label(r)} aria-pressed={s.ids.includes(r.id)} disabled={s.ids.includes(r.id)?s.ids.length===1:s.ids.length>=9} onClick={()=>revise(s.key,{ids:ids.filter(id=>id===r.id?!s.ids.includes(id):s.ids.includes(id))})}><img loading="lazy" src={'/api/batch?thumb='+r.id} alt=""/></button>)}</div>}</details>}
  <div className="shotActions">{s.mockupId?<>{s!==done[0]&&<button onClick={()=>setShots(old=>[s,...old.filter(o=>o!==s)])}>{tr('Use as cover')}</button>}
- {generator&&<button onClick={()=>create(fresh([{ids:s.ids,place:s.place,frame:s.frame,angle:s.angle,tone:s.tone}]))}>{tr('Create another version')}</button>}</>:
+ {generator&&<button onClick={()=>create(fresh([{ids:s.ids,place:s.place,frame:s.frame,angle:s.angle,tone:s.tone,mat:s.mat}]))}>{tr('Create another version')}</button>}</>:
  generator&&waiting.length>1&&<button onClick={()=>create([s])}>{tr('Create only this')}</button>}
- <button onClick={()=>drop(s)}>{tr('Remove')}</button></div></article>)}</div></section>}</fieldset>
+ <button onClick={()=>drop(s)}>{tr('Remove')}</button></div></article>)}</div>
+ <small>{tr('The image generator receives your designs and creates every mockup as one picture. Compare the results with the originals before listing.')}</small></>}
+ </section>
+ <section className="listing"><h3>{tr('Listing details')}</h3>
+ <label>{tr("Listing title")}<input value={title} maxLength={140} onChange={e=>name(e.target.value)}/></label>
+ <label>{tr("Description")}<textarea rows={4} value={description} onChange={e=>describe(e.target.value)}/></label>
+ <label>{tr("Tags · up to 13")}<textarea rows={2} value={tags} onChange={e=>tag(e.target.value)}/></label>
+ <label><input type="checkbox" checked={ai||generated} disabled={generated} onChange={e=>disclose(e.target.checked)}/> {tr("Include AI disclosure")}</label>
+ <div className="shopBox">{stores.length?<><div className="toggles"><span>{tr('Shop')}</span><div>{stores.map(s=><button type="button" key={s.id} aria-pressed={selected===s.id} onClick={()=>select(s.id)}><bdi>{s.name}</bdi></button>)}</div></div>
+ {shop&&<><CategoryPicker list={categories} value={taxonomy} suggested={!chosen} change={id=>{choose(true);category(id)}}/>
+ <label className="price">{tr("Price in")} {shop.currency}<input inputMode="decimal" placeholder="0.00" value={price} onChange={e=>cost(e.target.value)}/></label>
+ <button className="primary" disabled={!rows.length||realistic&&!done.length||!price||!taxonomy||!title.trim()} onClick={()=>confirm('etsyDraft')}>{tr("Review draft for")} <bdi>{shop.name}</bdi></button></>}</>:
+ <EtsyConnect request={request} disabled={locked} label="Connect Etsy shop"/>}
+ <button disabled={!rows.length||!title.trim()||realistic&&!done.length} onClick={()=>perform('productKit')}>{tr("Download seller kit")}</button>
+ {shop&&<button className="quiet" onClick={()=>confirm('removeShop')}>{tr("Disconnect")} <bdi>{shop.name}</bdi></button>}</div>
+ </section></fieldset>
  <div role="status">{progress?<>{tr('Creating mockup')} <bdi dir="ltr">{progress.at} / {progress.of}</bdi> <button disabled={stopping} onClick={()=>{halt.current=true;stop(true)}}>{tr(stopping?'Stopping after this mockup':'Stop after this mockup')}</button></>:busy?tr('Working…'):say(message)}
  {pending&&shop&&<><p>{pending==='removeShop'?tr('Disconnect this shop locally?'):<>{tr('Upload this product as an unpublished draft?')} <bdi>“{title}”</bdi> · {rows.length} {tr('designs')} · {realistic?done.length:1} {tr('mockups')} · <bdi dir="ltr">{price} {shop.currency}</bdi></>}</p>
  <strong>{shop.name} · #{shop.id} </strong><button onClick={()=>confirm('')}>{tr("Cancel")}</button> <button className="primary" onClick={()=>perform(pending)}>{tr(pending==='removeShop'?'Disconnect':'Upload draft')}</button></>}</div></div>
