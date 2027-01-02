@@ -1,5 +1,9 @@
 const he:Record<string,string>={
  "The image generator receives your designs and creates every mockup as one picture. Compare the results with the originals before listing.":"מחולל התמונות מקבל את העיצובים ויוצר כל הדמיה כתמונה אחת שלמה. יש להשוות את התוצאות למקור לפני הפרסום.",
+ "Write with AI": "כתיבה עם AI",
+ "The file list, sizes and AI disclosure are added automatically.": "רשימת הקבצים, המידות וגילוי ה־AI נוספים אוטומטית.",
+ "Restore the ready text": "חזרה לטקסט המוכן",
+ "No description was returned. Try again or choose another text model.": "לא התקבל תיאור. יש לנסות שוב או לבחור מודל טקסט אחר.",
  "Etsy category": "קטגוריה ב־Etsy",
  "Suggested": "הצעה",
  "Choose a category": "בחירת קטגוריה",

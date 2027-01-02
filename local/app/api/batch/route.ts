@@ -233,7 +233,7 @@ export async function POST(req:Request){
     }
     const {action,role,product,shopId,callback,query,topic,plan,prompt,ratio,resolution,id,ids,changes,field,value,previous,title,category,keywords,issue,target=4,provider,model,size=1024,destination:confirmed}=await req.json()
     if(!Number.isInteger(target)||target<4||target>100)return fail('Invalid target')
-    if((action==='plan'||action==='research')&&unassigned(env,'plan')||(action==='createImage'||action==='openFlow'||action==='productMockup')&&unassigned(env,'image')||['cloud','suggest'].includes(action)&&(unassigned(env,'vision')||unassigned(env,'metadata')))return fail('Assign a model to this task first.')
+    if((action==='plan'||action==='research'||action==='listingText')&&unassigned(env,'plan')||(action==='createImage'||action==='openFlow'||action==='productMockup')&&unassigned(env,'image')||['cloud','suggest'].includes(action)&&(unassigned(env,'vision')||unassigned(env,'metadata')))return fail('Assign a model to this task first.')
     if(action==='flowControl'){
       if(!process.env.OST_DESKTOP)return fail('Desktop required')
       if(role==='start'&&(!roleEnabled('Flow','image',env)||unassigned(env,'image')))return fail('Flow unavailable')
@@ -378,6 +378,12 @@ export async function POST(req:Request){
     if(action==='plan'){
       if(!plan||typeof plan!=='object')return fail('Missing preferences')
       return Response.json(await generate(provider,model,plan,env,fetch,'plan'))
+    }
+    if(action==='listingText'){
+      const names=(Array.isArray(ids)?ids.slice(0,20):[]).map((key:string)=>lookup(key)).filter(Boolean)
+      if(!names.length)return fail('Select 1–100 distinct items')
+      const text=(v:unknown,max:number)=>typeof v==='string'?v.slice(0,max):''
+      return Response.json(await generate(provider,model,{product:text(product?.type,40),title:text(product?.title,140),tags:text(product?.tags,300),designs:names.map((r:any)=>({title:text(r.title,140),keywords:text(r.keywords,300)}))},env,fetch,'listing'))
     }
     if(action==='createImage'){
       const bytes=await createImage(provider,model,prompt,ratio,resolution,env)

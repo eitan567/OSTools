@@ -1242,7 +1242,7 @@ function Workspace({edition,settings,keysSet,persist,logout}:{edition:string,set
  <button disabled={busy} onClick={()=>picker.current?.click()}><Glyph k="import"/>{tr("Import files")}</button><button className="blue" disabled={busy} onClick={launchStudio}><Glyph k="create"/>{tr("Create images")}</button></div>}
  <input hidden multiple ref={picker} type="file" accept=".jpg,.jpeg,.png,.webp,.zip,.csv" onChange={e=>{run(Array.from(e.target.files||[]));e.target.value='';library()}}/>
  {hasCreations&&<div className="creationHost" hidden={!browsing}><Creations rows={generated} open={openFile} create={launchStudio} language={settings.language}/></div>}
- {etsyOpen&&<div className="creationHost" hidden={!selling}><ProductStudio Choice={Choice} lock={lockPack} rows={packed} version={packVersion} request={request} approve={approve} models={()=>edit('AI models')}
+ {etsyOpen&&<div className="creationHost" hidden={!selling}><ProductStudio same={chosen.length===packed.length&&chosen.every(r=>pack.includes(r.id))} writer={canPlan?{provider:writer,model:writerModel}:null} Choice={Choice} lock={lockPack} rows={packed} version={packVersion} request={request} approve={approve} models={()=>edit('AI models')}
   generator={generatorReady&&generator!=='Flow'?generator+' / '+displayModel(imageModel):''} source={{provider:generator,model:imageModel}}
   label={labelOf} remove={id=>setPack(old=>old.filter(x=>x!==id))} selected={chosen.length} start={startProduct} library={()=>setTab('')} settings={()=>edit('Etsy')} locked={busy||!!queue.count}/></div>}
  {browsing||selling?null:creating?<div className="composer">
